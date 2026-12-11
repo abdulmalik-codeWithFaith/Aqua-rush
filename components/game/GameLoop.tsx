@@ -31,7 +31,7 @@ export default function GameLoop() {
     // Chase camera: pulls back and rises with the power boat
     const k = 1 - Math.exp(-6 * delta);
     const b = state.boost;
-    camera.position.x += (state.x * 0.55 - camera.position.x) * k;
+        camera.position.x += (state.x * 0.75 - camera.position.x) * k;
     camera.position.y += (3.2 + state.y * 0.35 + b * 0.9 - camera.position.y) * k;
     camera.position.z += (6.5 + b * 2.6 - camera.position.z) * k;
 
@@ -49,8 +49,10 @@ export default function GameLoop() {
       camera.position.y += (Math.random() - 0.5) * a;
     }
 
-    look.current.x += (state.x * 0.4 - look.current.x) * k;
+        look.current.x += (state.x * 0.6 - look.current.x) * k;
     camera.lookAt(look.current);
+        // Lean the horizon into turns, like a driving game
+    camera.rotateZ(-state.vx * 0.004);
 
     // FOV widens with speed, and more with the boat
     const t = Math.min(1, (state.speed - START_SPEED) / (MAX_SPEED - START_SPEED));

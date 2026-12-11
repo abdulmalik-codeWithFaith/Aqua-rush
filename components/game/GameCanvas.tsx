@@ -11,6 +11,7 @@ import Scenery from "./Scenery";
 import GameLoop from "./GameLoop";
 import { COLORS } from "@/game/config";
 import { useGameStore } from "@/game/store";
+import EdgeMarkers from "./EdgeMarkers";
 
 export default function GameCanvas() {
   const quality = useGameStore((s) => s.quality);
@@ -27,6 +28,7 @@ export default function GameCanvas() {
       <GameLoop />
       <Ocean />
       <Scenery />
+      <EdgeMarkers />
       <Obstacles />
       <Coins />
       <PlayerVehicle />
