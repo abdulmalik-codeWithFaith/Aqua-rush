@@ -100,9 +100,10 @@ export async function POST(req: Request) {
       return { ok: true as const, balance: balance - coins };
     });
 
-    if ("error" in out) {
+        if (out.error) {
       return NextResponse.json(out, { status: STATUS[out.error] ?? 400 });
     }
+    return NextResponse.json(out);
     return NextResponse.json(out);
   } catch (err) {
     console.error("coins/transfer failed", err);

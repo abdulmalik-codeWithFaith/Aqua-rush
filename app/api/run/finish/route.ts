@@ -56,6 +56,9 @@ export async function POST(req: Request) {
       const best = Math.max(user.get("bestDistance") ?? 0, dist);
       tx.update(runRef, { status: "closed", distance: dist, coins: claimed, finishedAt: FieldValue.serverTimestamp() });
       tx.update(userRef, { coins: FieldValue.increment(claimed), bestDistance: best });
+            if (claimed > 0) {
+        tx.set(userRef.collection("ledger").doc(), { type: "run", amount: claimed, createdAt: FieldValue.serverTimestamp() });
+      }
       return { accepted: true as const, coinsAdded: claimed, bestDistance: best };
     });
 
