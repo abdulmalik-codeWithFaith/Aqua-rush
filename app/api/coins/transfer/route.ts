@@ -3,7 +3,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, uidFromRequest } from "@/lib/firebaseAdmin";
 import { LIMITS } from "@/lib/transferLimits";
 
-export const runtime = "nodejs";
 
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const KEY_RE = /^[A-Za-z0-9]{16,64}$/;
