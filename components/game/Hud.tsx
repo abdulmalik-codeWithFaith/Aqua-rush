@@ -6,6 +6,8 @@ import { motion } from "framer-motion";
 import { useGameStore } from "@/game/store";
 import { pause, resume, resetEngine, startRun } from "@/game/engine";
 import { POWER_DURATION } from "@/game/config";
+import Link from "next/link";
+import { useAccount } from "@/lib/accountStore";
 
 const primaryBtn =
   "pointer-events-auto rounded-full bg-white px-10 py-3 text-sm font-semibold tracking-[0.2em] text-[#0b2f44] transition active:scale-95";
@@ -18,6 +20,7 @@ export default function Hud() {
     power, powerLeft, boatIncoming, paused, countdown,
     muted, setMuted, quality, setQuality, sync, speedUps
   } = useGameStore();
+    const { status: accountStatus, profile } = useAccount();
 
   // Blur after clicking so Space/Enter never re-triggers a focused button
   const act = (fn: () => void) => (e: MouseEvent<HTMLButtonElement>) => {
@@ -52,7 +55,20 @@ export default function Hud() {
       )}
 
       {phase === "ready" && (
+        
         <div className="absolute inset-0 flex flex-col items-center justify-between py-14">
+            <div className="absolute right-4 top-4">
+            {accountStatus === "ready" && profile ? (
+              <span className="text-xs font-semibold tracking-[0.2em]">{profile.username}</span>
+            ) : accountStatus === "signedOut" ? (
+              <Link
+                href="/login"
+                className="pointer-events-auto text-xs font-semibold tracking-[0.2em] underline-offset-4 hover:underline"
+              >
+                SIGN IN
+              </Link>
+            ) : null}
+          </div>
           <div className="text-center">
             <h1 className="text-5xl font-semibold tracking-[0.18em]">AQUA RUSH</h1>
             <p className="mt-2 text-xs tracking-[0.35em] text-white/80">RULE THE WATER</p>

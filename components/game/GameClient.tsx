@@ -6,7 +6,7 @@ import Hud from "./Hud";
 import LoadingScreen from "./LoadingScreen";
 import { useControls } from "@/game/useControls";
 import { preloadModels, useModelProgress } from "@/game/models";
-
+import { useAccount } from "@/lib/accountStore";
 const GameCanvas = dynamic(() => import("./GameCanvas"), {
   ssr: false,
   loading: () => <LoadingScreen />,
@@ -18,6 +18,7 @@ export default function GameClient() {
   const ready = progress >= 1;
 
   useEffect(() => {
+        useAccount.getState().init();
     preloadModels();
   }, []);
 
