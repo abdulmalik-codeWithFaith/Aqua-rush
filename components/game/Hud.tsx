@@ -1,7 +1,7 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import { Coins, Gauge, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Coins, Gauge, Pause, Play, Volume2, VolumeX, ChevronLeft } from "lucide-react";
 import { motion } from "framer-motion";
 import { useGameStore } from "@/game/store";
 import { pause, resume, resetEngine, startRun } from "@/game/engine";
@@ -57,6 +57,13 @@ export default function Hud() {
       {phase === "ready" && (
         
         <div className="absolute inset-0 flex flex-col items-center justify-between py-14">
+                    <Link
+            href="/"
+            aria-label="Back to menu"
+            className="pointer-events-auto absolute left-3 top-3 rounded-full p-3 text-white/90 transition active:scale-90"
+          >
+            <ChevronLeft size={24} />
+          </Link>
             <div className="absolute right-4 top-4">
             {accountStatus === "ready" && profile ? (
               <span className="text-xs font-semibold tracking-[0.2em]">{profile.username}</span>
@@ -162,6 +169,9 @@ export default function Hud() {
           <button onClick={act(quit)} className={ghostBtn}>
             QUIT RUN
           </button>
+                    <Link href="/" className={ghostBtn}>
+            MAIN MENU
+          </Link>
         </div>
       )}
 
@@ -199,6 +209,9 @@ export default function Hud() {
           <button onClick={act(begin)} className={`${primaryBtn} mt-10`}>
             PLAY AGAIN
           </button>
+                    <Link href="/" className={`${ghostBtn} mt-3`}>
+            MAIN MENU
+          </Link>
         </div>
       )}
 
