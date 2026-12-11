@@ -8,6 +8,7 @@ import { pause, resume, resetEngine, startRun } from "@/game/engine";
 import { POWER_DURATION } from "@/game/config";
 import Link from "next/link";
 import { useAccount } from "@/lib/accountStore";
+import { useRunSave } from "@/lib/runSync";
 
 const primaryBtn =
   "pointer-events-auto rounded-full bg-white px-10 py-3 text-sm font-semibold tracking-[0.2em] text-[#0b2f44] transition active:scale-95";
@@ -21,6 +22,7 @@ export default function Hud() {
     muted, setMuted, quality, setQuality, sync, speedUps
   } = useGameStore();
     const { status: accountStatus, profile } = useAccount();
+      const { status: saveStatus, coinsAdded } = useRunSave();
 
   // Blur after clicking so Space/Enter never re-triggers a focused button
   const act = (fn: () => void) => (e: MouseEvent<HTMLButtonElement>) => {
@@ -205,7 +207,19 @@ export default function Hud() {
               <div className="mt-1 text-[10px] tracking-[0.2em] text-white/60">BEST M</div>
             </div>
           </div>
-
+                    <p className="mt-6 h-4 text-[10px] tracking-[0.25em] text-white/70">
+            {saveStatus === "saving"
+              ? "SAVING"
+              : saveStatus === "saved"
+                ? coinsAdded > 0
+                  ? `${coinsAdded} COINS ADDED TO YOUR WALLET`
+                  : "RUN SAVED"
+                : saveStatus === "guest"
+                  ? "SIGN IN TO SAVE COINS"
+                  : saveStatus === "error"
+                    ? "COULD NOT SAVE THIS RUN"
+                    : ""}
+          </p>
           <button onClick={act(begin)} className={`${primaryBtn} mt-10`}>
             PLAY AGAIN
           </button>

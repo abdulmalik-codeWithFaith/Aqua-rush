@@ -7,6 +7,9 @@ import LoadingScreen from "./LoadingScreen";
 import { useControls } from "@/game/useControls";
 import { preloadModels, useModelProgress } from "@/game/models";
 import { useAccount } from "@/lib/accountStore";
+import { state } from "@/game/engine";
+import { useGameStore } from "@/game/store";
+import { beginRunOnServer, finishRunOnServer } from "@/lib/runSync";
 const GameCanvas = dynamic(() => import("./GameCanvas"), {
   ssr: false,
   loading: () => <LoadingScreen />,
@@ -21,7 +24,28 @@ export default function GameClient() {
         useAccount.getState().init();
     preloadModels();
   }, []);
-
+    useEffect(() => {
+    // Tell the server when a run starts and ends, and keep the best distance in step with the account
+    let prev = useGameStore.getState().phase;
+    const unsubGame = useGameStore.subscribe((s) => {
+      if (s.phase === prev) return;
+      const from = prev;
+      prev = s.phase;
+      if (s.phase === "running" && from !== "running") beginRunOnServer();
+      else if (s.phase === "over") void finishRunOnServer(Math.floor(state.distance), state.collected);
+    });
+    const unsubAccount = useAccount.subscribe((a) => {
+      const best = a.profile?.bestDistance ?? 0;
+      if (best > state.best) {
+        state.best = best;
+        useGameStore.getState().sync();
+      }
+    });
+    return () => {
+      unsubGame();
+      unsubAccount();
+    };
+  }, []);
   return (
     <div className="relative h-full w-full touch-none">
       <GameCanvas />
