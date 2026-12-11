@@ -22,6 +22,8 @@ interface HudState {
   setMuted: (m: boolean) => void;
   setQuality: (q: Quality) => void;
   sync: () => void;
+  speedUps: number;
+  
 }
 
 export const useGameStore = create<HudState>((set) => ({
@@ -40,6 +42,7 @@ export const useGameStore = create<HudState>((set) => ({
   countdown: 0,
   muted: false,
   quality: "high",
+  speedUps: 0,
   setMuted: (m) => {
     applyMuted(m);
     set({ muted: m });
@@ -63,5 +66,6 @@ export const useGameStore = create<HudState>((set) => ({
       boatIncoming: state.boatActive,
       paused: state.paused,
       countdown: Math.ceil(state.countdown),
+      speedUps: state.speedUps,
     }),
 }));

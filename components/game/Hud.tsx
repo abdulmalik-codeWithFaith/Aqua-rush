@@ -16,7 +16,7 @@ export default function Hud() {
   const {
     phase, distance, speed, coins, score, best, newBest, nearMisses,
     power, powerLeft, boatIncoming, paused, countdown,
-    muted, setMuted, quality, setQuality, sync,
+    muted, setMuted, quality, setQuality, sync, speedUps
   } = useGameStore();
 
   // Blur after clicking so Space/Enter never re-triggers a focused button
@@ -65,7 +65,7 @@ export default function Hud() {
               START
             </button>
             <p className="text-xs tracking-wide text-white/80">
-              A / D to steer, Space to jump. On mobile, swipe.
+              Hold A / D to steer, Space to jump. On mobile, drag to steer and swipe up to jump.
             </p>
           </div>
         </div>
@@ -102,7 +102,17 @@ export default function Hud() {
           JUMP ONTO THE POWER BOAT
         </div>
       )}
-
+            {phase === "running" && !paused && speedUps > 0 && (
+        <motion.div
+          key={speedUps}
+          initial={{ opacity: 0, scale: 1.3 }}
+          animate={{ opacity: [0, 1, 1, 0], scale: [1.3, 1, 1, 1] }}
+          transition={{ duration: 1.2, times: [0, 0.15, 0.7, 1] }}
+          className="absolute left-0 right-0 top-40 text-center text-sm font-semibold tracking-[0.4em]"
+        >
+          SPEED UP
+        </motion.div>
+      )}
       {phase === "running" && !paused && nearMisses > 0 && (
         <motion.div
           key={nearMisses}

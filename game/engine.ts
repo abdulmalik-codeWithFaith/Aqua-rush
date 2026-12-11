@@ -1,11 +1,14 @@
 import {
   LANES,
+  TRACK_HALF,
+  MAX_LAT_SPEED,
+  STEER_RESPONSE,
   START_SPEED,
   MAX_SPEED,
-  SPEED_RAMP,
+  LEVEL_DISTANCE,
+  LEVEL_STEP,
   GRAVITY,
   JUMP_VELOCITY,
-  LANE_SMOOTHING,
   SPAWN_Z,
   DESPAWN_Z,
   OBSTACLE_POOL,
@@ -13,6 +16,7 @@ import {
   COIN_SCORE,
   OBSTACLE_TYPES,
   PLAYER,
+  COUNTDOWN,
   POWER_FIRST,
   POWER_INTERVAL,
   POWER_DURATION,
@@ -22,7 +26,6 @@ import {
   BOAT_SPAWN_Z,
   BOAT_SPEED_FACTOR,
   BOAT_HD,
-  COUNTDOWN,
 } from "./config";
 import { saveBest } from "./storage";
 import { sfx } from "./audio";
@@ -64,7 +67,8 @@ export const smashQueue: { x: number; z: number }[] = [];
 
 export const state = {
   phase: "ready" as Phase,
-  lane: 1,
+  steer: 0, // -1 (full left) to 1 (full right), set by keyboard or touch
+  vx: 0, // sideways velocity
   x: 0,
   y: 0,
   vy: 0,
@@ -81,16 +85,19 @@ export const state = {
   runTime: 0,
   nextBoatAt: POWER_FIRST,
   boatActive: false,
-  boatLane: 1,
+  boatLane: 2,
   boatX: 0,
   boatZ: 0,
   power: false,
   powerLeft: 0,
-  boost: 0, // smoothed 0..1, drives speed, camera and effects
+  boost: 0,
   grace: 0,
   smashed: 0,
-    paused: false,
+  paused: false,
   countdown: 0,
+    level: 0,
+  baseSpeed: START_SPEED,
+  speedUps: 0,
 };
 
 export function getScore() {
@@ -104,7 +111,8 @@ export function getScore() {
 
 export function resetEngine() {
   state.phase = "ready";
-  state.lane = 1;
+  state.steer = 0;
+  state.vx = 0;
   state.x = 0;
   state.y = 0;
   state.vy = 0;
@@ -119,7 +127,7 @@ export function resetEngine() {
   state.runTime = 0;
   state.nextBoatAt = POWER_FIRST;
   state.boatActive = false;
-  state.boatLane = 1;
+  state.boatLane = 2;
   state.boatX = 0;
   state.boatZ = 0;
   state.power = false;
@@ -127,9 +135,12 @@ export function resetEngine() {
   state.boost = 0;
   state.grace = 0;
   state.smashed = 0;
-  smashQueue.length = 0;
-    state.paused = false;
+  state.paused = false;
   state.countdown = 0;
+    state.level = 0;
+  state.baseSpeed = START_SPEED;
+  state.speedUps = 0;
+  smashQueue.length = 0;
   for (const o of obstacles) o.active = false;
   for (const c of coins) c.active = false;
 }
@@ -137,7 +148,7 @@ export function resetEngine() {
 export function startRun() {
   resetEngine();
   state.phase = "running";
-    state.countdown = COUNTDOWN;
+  state.countdown = COUNTDOWN;
   sfx("tick");
   for (const z of [-50, -78, -106]) spawnRow(z, 28);
 }
@@ -146,10 +157,8 @@ export function canRestart() {
   return state.phase === "over" && performance.now() - state.overAt > 600;
 }
 
-
-export function moveLane(dir: -1 | 1) {
-  if (state.phase !== "running" || state.paused) return;
-  state.lane = Math.max(0, Math.min(LANES.length - 1, state.lane + dir));
+export function setSteer(v: number) {
+  state.steer = Math.max(-1, Math.min(1, v));
 }
 
 export function jump() {
@@ -159,6 +168,7 @@ export function jump() {
     sfx("jump");
   }
 }
+
 export function pause() {
   if (state.phase === "running" && !state.paused) state.paused = true;
 }
@@ -169,6 +179,7 @@ export function resume() {
   state.countdown = COUNTDOWN;
   sfx("tick");
 }
+
 function gameOver() {
   state.phase = "over";
   sfx("crash");
@@ -203,29 +214,40 @@ function spawnCoin(x: number, y: number, z: number) {
 }
 
 function spawnRow(z: number, gap: number) {
-  const blockedCount = state.distance > 300 && Math.random() < 0.4 ? 2 : 1;
-  const order = [0, 1, 2].sort(() => Math.random() - 0.5);
+  const slots = LANES.length;
+  // Blocked slots grow with distance: 1 early, up to 3 of 5 later. Never more.
+  let blockedCount = 1;
+  if (state.distance > 300 && Math.random() < 0.4) blockedCount++;
+  if (state.distance > 800 && Math.random() < 0.3) blockedCount++;
+
+  const order = Array.from({ length: slots }, (_, i) => i).sort(() => Math.random() - 0.5);
   const blocked = order.slice(0, blockedCount);
   const free = order.slice(blockedCount);
 
   for (const l of blocked) {
-    // Keep the incoming boat's lane clear so obstacles don't pass through it
+    // Keep the incoming boat's slot clear so obstacles don't pass through it
     if (state.boatActive && l === state.boatLane) continue;
-    spawnObstacle(Math.floor(Math.random() * OBSTACLE_TYPES.length), LANES[l], z);
+    // Small random offset so obstacles don't sit on a visible grid
+    const x = LANES[l] + (Math.random() - 0.5) * 0.7;
+    spawnObstacle(Math.floor(Math.random() * OBSTACLE_TYPES.length), x, z);
   }
 
   const n = 5;
   const spacing = 1.6;
   if (Math.random() < 0.3) {
+    // Coin arc over an obstacle: rewards jumping
     const x = LANES[blocked[0]];
     for (let i = 0; i < n; i++) {
       const y = 0.6 + 1.3 * Math.sin((Math.PI * i) / (n - 1));
       spawnCoin(x, y, z + (i - (n - 1) / 2) * spacing);
     }
   } else {
+    // Winding coin line in a free slot: rewards steering
     const x = LANES[free[Math.floor(Math.random() * free.length)]];
+    const phase = Math.random() * 6.28;
     for (let i = 0; i < n; i++) {
-      spawnCoin(x, 0.6, z - gap / 2 + (i - (n - 1) / 2) * spacing);
+      const sx = Math.max(-TRACK_HALF + 0.5, Math.min(TRACK_HALF - 0.5, x + Math.sin(i * 0.9 + phase) * 0.9));
+      spawnCoin(sx, 0.6, z - gap / 2 + (i - (n - 1) / 2) * spacing);
     }
   }
 }
@@ -239,12 +261,21 @@ function smash(o: Obstacle) {
 
 export function updateEngine(rawDt: number) {
   const dt = Math.min(rawDt, 0.05);
-    if (state.paused) return;
-  // Lane smoothing and banking
-  const target = LANES[state.lane];
-  const diff = target - state.x;
-  state.x += diff * (1 - Math.exp(-LANE_SMOOTHING * dt));
-  state.tilt = diff * 0.22;
+  if (state.paused) return;
+
+  // Free steering with momentum: sideways velocity chases the steering input,
+  // so the boat eases into turns and drifts a little when you let go.
+  const steer = state.phase === "running" ? state.steer : 0;
+  state.vx += (steer * MAX_LAT_SPEED - state.vx) * (1 - Math.exp(-STEER_RESPONSE * dt));
+  state.x += state.vx * dt;
+  if (state.x > TRACK_HALF) {
+    state.x = TRACK_HALF;
+    state.vx = 0;
+  } else if (state.x < -TRACK_HALF) {
+    state.x = -TRACK_HALF;
+    state.vx = 0;
+  }
+  state.tilt = state.vx * 0.04;
 
   // Jump physics
   if (state.y > 0 || state.vy > 0) {
@@ -257,11 +288,12 @@ export function updateEngine(rawDt: number) {
     }
   }
 
-  // Boost eases in and out (camera, speed and effects all read this)
+  // Boost eases in and out
   state.boost += ((state.power ? 1 : 0) - state.boost) * (1 - Math.exp(-4 * dt));
 
   if (state.phase !== "running") return;
-    // Countdown: the boat can steer, but the world is frozen until it ends
+
+  // Countdown: the boat can steer, but the world is frozen until it ends
   if (state.countdown > 0) {
     const before = Math.ceil(state.countdown);
     state.countdown = Math.max(0, state.countdown - dt);
@@ -273,8 +305,18 @@ export function updateEngine(rawDt: number) {
   state.runTime += dt;
   if (state.grace > 0) state.grace -= dt;
 
-  const base = Math.min(MAX_SPEED, START_SPEED + state.distance * SPEED_RAMP);
-  state.speed = base * (1 + (POWER_SPEED_MULT - 1) * state.boost);
+    // Stepped speed levels, like Subway Surfers: each level is a clear jump up
+  const level = Math.floor(state.distance / LEVEL_DISTANCE);
+  const target = Math.min(MAX_SPEED, START_SPEED + level * LEVEL_STEP);
+  if (level > state.level) {
+    state.level = level;
+    if (START_SPEED + level * LEVEL_STEP <= MAX_SPEED) {
+      state.speedUps += 1;
+      sfx("go");
+    }
+  }
+  state.baseSpeed += (target - state.baseSpeed) * (1 - Math.exp(-2 * dt));
+  state.speed = state.baseSpeed * (1 + (POWER_SPEED_MULT - 1) * state.boost);
   const step = state.speed * dt;
   state.distance += step;
 
@@ -289,7 +331,7 @@ export function updateEngine(rawDt: number) {
     }
   }
 
-  // Power boat: spawn
+  // Power boat: spawn in a random slot
   if (!state.power && !state.boatActive && state.runTime >= state.nextBoatAt) {
     state.boatActive = true;
     state.boatLane = Math.floor(Math.random() * LANES.length);
@@ -298,7 +340,7 @@ export function updateEngine(rawDt: number) {
     state.nextBoatAt = state.runTime + POWER_INTERVAL;
   }
 
-  // Power boat: approach and mount (jump while in its lane and zone)
+  // Power boat: approach and mount (jump while over it)
   if (state.boatActive) {
     state.boatZ += step * BOAT_SPEED_FACTOR;
     if (
@@ -311,7 +353,7 @@ export function updateEngine(rawDt: number) {
       state.powerLeft = POWER_DURATION;
       sfx("power");
     } else if (state.boatZ > DESPAWN_Z) {
-      state.boatActive = false; // missed it
+      state.boatActive = false;
     }
   }
 
@@ -325,7 +367,6 @@ export function updateEngine(rawDt: number) {
       continue;
     }
 
-    // Boat (or grace period) clears everything in its path
     if (shielded && o.z > -3.2 && Math.abs(o.x - state.x) < 1.7) {
       smash(o);
       continue;
@@ -352,7 +393,6 @@ export function updateEngine(rawDt: number) {
       c.active = false;
       continue;
     }
-    // On the boat, coins are caught in a wider area, including the high arcs
     const reachX = state.power ? 1.9 : 1.1;
     const reachY = state.power || Math.abs(c.y - (state.y + 0.5)) < 1.0;
     if (Math.abs(c.z) < 1.2 && Math.abs(c.x - state.x) < reachX && reachY) {

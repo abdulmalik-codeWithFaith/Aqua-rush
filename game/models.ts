@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
@@ -83,15 +83,42 @@ async function load(key: ModelKey): Promise<Prepared | null> {
 }
 
 const cache = new Map<ModelKey, Promise<Prepared | null>>();
+const ALL = Object.keys(MODELS) as ModelKey[];
+let settled = 0;
+const listeners = new Set<() => void>();
+
 function getModel(key: ModelKey) {
   let p = cache.get(key);
   if (!p) {
-    p = load(key);
+    // load() never rejects: a missing or broken file resolves to null and counts as done
+    p = load(key).then((m) => {
+      settled += 1;
+      listeners.forEach((l) => l());
+      return m;
+    });
     cache.set(key, p);
   }
   return p;
 }
 
+// Start every model download up front so progress can be shown
+export function preloadModels() {
+  ALL.forEach(getModel);
+}
+
+// 0 to 1, how many models have finished (loaded or fallen back)
+export function useModelProgress(): number {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => {
+        listeners.delete(cb);
+      };
+    },
+    () => settled / ALL.length,
+    () => 0
+  );
+}
 // Returns null until (and unless) the real model is available
 export function useModel(key: ModelKey): Prepared | null {
   const [model, setModel] = useState<Prepared | null>(null);

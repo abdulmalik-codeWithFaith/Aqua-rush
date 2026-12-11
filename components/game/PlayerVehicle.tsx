@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { state } from "@/game/engine";
 import { useModel } from "@/game/models";
 import ModelParts from "./ModelParts";
+import Rider from "./Rider";
 
 export default function PlayerVehicle() {
   const ref = useRef<THREE.Group>(null);
@@ -20,6 +21,7 @@ export default function PlayerVehicle() {
     const bob = airborne || crashed ? 0 : Math.sin(t * 2.2) * 0.06;
 
     ref.current.position.x = state.x;
+        ref.current.rotation.y = crashed ? 0 : -state.vx * 0.03; // nose points into the turn
     ref.current.position.y = 0.15 + bob + state.y - (crashed ? 0.12 : 0);
     ref.current.rotation.z = -state.tilt + (crashed ? 0.25 : Math.sin(t * 1.4) * 0.03);
     ref.current.rotation.x = crashed
@@ -29,6 +31,7 @@ export default function PlayerVehicle() {
 
   return (
     <group ref={ref}>
+            <Rider position={[0, 0.45, 0.35]} />
       {model ? (
         <group position={[0, 0.05, 0]}>
           <ModelParts model={model} />

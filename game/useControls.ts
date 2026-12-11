@@ -1,18 +1,19 @@
 "use client";
 
 import { useEffect } from "react";
-import { canRestart, jump, moveLane, pause, resume, startRun, state } from "./engine";
+import { canRestart, jump, pause, resume, setSteer, startRun, state } from "./engine";
 import { loadMuted, unlockAudio } from "./audio";
 import { loadBest, loadQuality } from "./storage";
 import { useGameStore } from "./store";
 
-const SWIPE_THRESHOLD = 28;
+const DEAD_ZONE = 8; // px of drag before steering starts
+const FULL_STEER = 60; // px of drag (past the dead zone) for full steering
+const JUMP_SWIPE = 45; // px upward
 
 export function useControls() {
   useEffect(() => {
     const sync = () => useGameStore.getState().sync();
 
-    // Load after mount so server and client markup match
     state.best = loadBest();
     sync();
     useGameStore.getState().setMuted(loadMuted());
@@ -28,16 +29,26 @@ export function useControls() {
       sync();
     };
 
-    const onKey = (e: KeyboardEvent) => {
+    // Keyboard steering: hold to turn
+    const held = { left: false, right: false };
+    let touching = false;
+    const applyKeys = () => {
+      if (touching) return;
+      setSteer((held.right ? 1 : 0) - (held.left ? 1 : 0));
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
       switch (e.code) {
         case "ArrowLeft":
         case "KeyA":
-          moveLane(-1);
+          held.left = true;
+          applyKeys();
           break;
         case "ArrowRight":
         case "KeyD":
-          moveLane(1);
+          held.right = true;
+          applyKeys();
           break;
         case "ArrowUp":
         case "KeyW":
@@ -60,46 +71,82 @@ export function useControls() {
       }
     };
 
-    // Pause automatically when the tab or app goes to the background
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") held.left = false;
+      if (e.code === "ArrowRight" || e.code === "KeyD") held.right = false;
+      applyKeys();
+    };
+
+    // Losing focus would leave a key stuck down
+    const releaseAll = () => {
+      held.left = false;
+      held.right = false;
+      touching = false;
+      setSteer(0);
+    };
+
     const onVisibility = () => {
-      if (document.hidden && state.phase === "running" && !state.paused) {
-        pause();
-        sync();
+      if (document.hidden) {
+        releaseAll();
+        if (state.phase === "running" && !state.paused) {
+          pause();
+          sync();
+        }
       }
     };
 
+    // Touch: drag left or right from where you touched to steer, swipe up to jump
     let sx = 0;
     let sy = 0;
-    let handled = false;
 
     const onTouchStart = (e: TouchEvent) => {
+      touching = true;
       sx = e.touches[0].clientX;
       sy = e.touches[0].clientY;
-      handled = false;
     };
 
-    // Fires mid-swipe so lane changes feel instant
     const onTouchMove = (e: TouchEvent) => {
-      if (handled) return;
-      const dx = e.touches[0].clientX - sx;
-      const dy = e.touches[0].clientY - sy;
-      if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) return;
-      handled = true;
-      if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
-      else if (dy < 0) jump();
+      if (!touching) return;
+      const x = e.touches[0].clientX;
+      const y = e.touches[0].clientY;
+      const dx = x - sx;
+      const dy = y - sy;
+
+      if (dy < -JUMP_SWIPE && Math.abs(dy) > Math.abs(dx)) {
+        jump();
+        sy = y; // allow another jump later in the same touch
+        return;
+      }
+
+      const mag = Math.max(0, Math.abs(dx) - DEAD_ZONE) / FULL_STEER;
+      setSteer(Math.sign(dx) * Math.min(1, mag));
     };
 
-    window.addEventListener("keydown", onKey);
+    const onTouchEnd = () => {
+      touching = false;
+      applyKeys();
+      if (!held.left && !held.right) setSteer(0);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", releaseAll);
     window.addEventListener("touchstart", onTouchStart, { passive: true });
     window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchend", onTouchEnd);
+    window.addEventListener("touchcancel", onTouchEnd);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
       window.removeEventListener("touchstart", unlock);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", releaseAll);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);

@@ -5,16 +5,18 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { state } from "@/game/engine";
 import ModelParts from "./ModelParts";
+import Rider from "./Rider";
 import { useModel } from "@/game/models";
 
 // Uses public/models/powerboat.glb when it exists.
 // Otherwise it shows a TEMPORARY stand-in made of primitive shapes.
 // Incoming: approaches in its lane with a faint beacon.
-// Active: slides to the player's position and carries them.
+// Active: slides to the player's position and carries them, with the rider on board.
 export default function PowerBoat() {
   const model = useModel("powerboat");
   const ref = useRef<THREE.Group>(null);
   const beacon = useRef<THREE.Mesh>(null);
+  const rider = useRef<THREE.Group>(null);
   const z = useRef(0);
 
   useFrame(({ clock }, rawDt) => {
@@ -32,16 +34,21 @@ export default function PowerBoat() {
       g.position.x = state.x;
       g.position.y = 0.3 + state.y + Math.sin(t * 5) * 0.03;
       g.rotation.z = -state.tilt * 0.5;
+      g.rotation.y = -state.vx * 0.02;
       g.rotation.x = -0.04 * state.boost;
     } else {
       z.current = state.boatZ;
       g.position.x = state.boatX;
       g.position.y = 0.3 + Math.sin(t * 1.6) * 0.07;
       g.rotation.z = Math.sin(t * 1.2) * 0.02;
+      g.rotation.y = 0;
       g.rotation.x = 0;
     }
     g.position.z = z.current;
+
+    // The beacon shows while the boat approaches, the rider only while you are riding it
     if (beacon.current) beacon.current.visible = !state.power;
+    if (rider.current) rider.current.visible = state.power;
   });
 
   return (
@@ -93,7 +100,12 @@ export default function PowerBoat() {
         </>
       )}
 
-      {/* beacon, visible only while the boat is approaching (shown with either version) */}
+      {/* Rider standing on the boat; hidden until you mount it */}
+      <group ref={rider} visible={false} position={[0, 0.8, 1.6]}>
+        <Rider scale={1.5} position={[0, 0, 0]} />
+      </group>
+
+      {/* beacon, visible only while the boat is approaching */}
       <mesh ref={beacon} position={[0, 7, 0]}>
         <cylinderGeometry args={[0.2, 0.2, 14, 8]} />
         <meshBasicMaterial color="#ffd36b" transparent opacity={0.3} depthWrite={false} />
