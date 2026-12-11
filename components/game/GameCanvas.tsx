@@ -3,13 +3,21 @@
 import { Canvas } from "@react-three/fiber";
 import Ocean from "./Ocean";
 import PlayerVehicle from "./PlayerVehicle";
+import PowerBoat from "./PowerBoat";
+import Obstacles from "./Obstacles";
+import Coins from "./Coins";
+import Wake from "./Wake";
+import Scenery from "./Scenery";
 import GameLoop from "./GameLoop";
 import { COLORS } from "@/game/config";
+import { useGameStore } from "@/game/store";
 
 export default function GameCanvas() {
+  const quality = useGameStore((s) => s.quality);
+
   return (
     <Canvas
-      dpr={[1, 1.75]}
+      dpr={quality === "high" ? [1, 1.75] : [1, 1]}
       camera={{ position: [0, 3.2, 6.5], fov: 60, near: 0.1, far: 400 }}
     >
       <color attach="background" args={[COLORS.sky]} />
@@ -18,7 +26,12 @@ export default function GameCanvas() {
       <directionalLight position={[8, 14, 6]} intensity={2.2} />
       <GameLoop />
       <Ocean />
+      <Scenery />
+      <Obstacles />
+      <Coins />
       <PlayerVehicle />
+      <PowerBoat />
+      <Wake />
     </Canvas>
   );
 }

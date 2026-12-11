@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { state } from "@/game/engine";
-
+import { useGameStore } from "@/game/store";
 const vertexShader = /* glsl */ `
 uniform float uTime;
 uniform float uScroll;
@@ -53,6 +53,7 @@ void main() {
 `;
 
 export default function Ocean() {
+    const quality = useGameStore((s) => s.quality);
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -74,7 +75,7 @@ export default function Ocean() {
       position={[0, 0, -100]}
       material={material}
     >
-      <planeGeometry args={[300, 400, 150, 200]} />
+            <planeGeometry args={quality === "high" ? [300, 400, 150, 200] : [300, 400, 70, 100]} />
     </mesh>
   );
 }

@@ -1,16 +1,31 @@
 "use client";
 
 import { useEffect } from "react";
-import { jump, moveLane, startRun, state } from "./engine";
+import { canRestart, jump, moveLane, pause, resume, startRun, state } from "./engine";
+import { loadMuted, unlockAudio } from "./audio";
+import { loadBest, loadQuality } from "./storage";
 import { useGameStore } from "./store";
 
 const SWIPE_THRESHOLD = 28;
 
 export function useControls() {
   useEffect(() => {
+    const sync = () => useGameStore.getState().sync();
+
+    // Load after mount so server and client markup match
+    state.best = loadBest();
+    sync();
+    useGameStore.getState().setMuted(loadMuted());
+    useGameStore.getState().setQuality(loadQuality());
+
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    window.addEventListener("touchstart", unlock);
+
     const begin = () => {
       startRun();
-      useGameStore.getState().sync();
+      sync();
     };
 
     const onKey = (e: KeyboardEvent) => {
@@ -28,12 +43,28 @@ export function useControls() {
         case "KeyW":
         case "Space":
           e.preventDefault();
-          if (state.phase === "ready") begin();
+          if (state.phase === "ready" || canRestart()) begin();
           else jump();
           break;
         case "Enter":
-          if (state.phase !== "running") begin();
+          if (state.phase === "ready" || canRestart()) begin();
           break;
+        case "Escape":
+        case "KeyP":
+          if (state.phase === "running") {
+            if (state.paused) resume();
+            else pause();
+            sync();
+          }
+          break;
+      }
+    };
+
+    // Pause automatically when the tab or app goes to the background
+    const onVisibility = () => {
+      if (document.hidden && state.phase === "running" && !state.paused) {
+        pause();
+        sync();
       }
     };
 
@@ -47,7 +78,7 @@ export function useControls() {
       handled = false;
     };
 
-    // Fires mid-swipe (not on release) so lane changes feel instant
+    // Fires mid-swipe so lane changes feel instant
     const onTouchMove = (e: TouchEvent) => {
       if (handled) return;
       const dx = e.touches[0].clientX - sx;
@@ -61,10 +92,15 @@ export function useControls() {
     window.addEventListener("keydown", onKey);
     window.addEventListener("touchstart", onTouchStart, { passive: true });
     window.addEventListener("touchmove", onTouchMove, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("touchstart", unlock);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 }

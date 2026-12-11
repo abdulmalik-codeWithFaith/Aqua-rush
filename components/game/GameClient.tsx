@@ -2,15 +2,12 @@
 
 import dynamic from "next/dynamic";
 import Hud from "./Hud";
+import LoadingScreen from "./LoadingScreen";
 import { useControls } from "@/game/useControls";
 
 const GameCanvas = dynamic(() => import("./GameCanvas"), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-full w-full items-center justify-center bg-[#0b2f44] text-sm tracking-widest text-white/70">
-      LOADING
-    </div>
-  ),
+  loading: () => <LoadingScreen />,
 });
 
 export default function GameClient() {
