@@ -3,8 +3,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, uidFromRequest } from "@/lib/firebaseAdmin";
 import { maxCoins, maxDistance } from "@/lib/runLimits";
 
-export const runtime = "nodejs";
-
 export async function POST(req: Request) {
   const uid = await uidFromRequest(req);
   if (!uid) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
