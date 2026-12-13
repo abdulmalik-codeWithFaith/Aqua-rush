@@ -7,8 +7,9 @@ import LoadingScreen from "./LoadingScreen";
 import { useControls } from "@/game/useControls";
 import { preloadModels, useModelProgress } from "@/game/models";
 import { useAccount } from "@/lib/accountStore";
-import { state } from "@/game/engine";
 import { useGameStore } from "@/game/store";
+import { getVehicle, modsFor } from "@/lib/vehicles";
+import { setVehicleMods, state } from "@/game/engine";
 import { beginRunOnServer, finishRunOnServer } from "@/lib/runSync";
 const GameCanvas = dynamic(() => import("./GameCanvas"), {
   ssr: false,
@@ -23,6 +24,12 @@ export default function GameClient() {
   useEffect(() => {
         useAccount.getState().init();
     preloadModels();
+  }, []);
+    useEffect(() => {
+    // Apply the selected vehicle's small stat modifiers to the engine
+    const apply = () => setVehicleMods(modsFor(getVehicle(useAccount.getState().profile?.selectedVehicle)));
+    apply();
+    return useAccount.subscribe(apply);
   }, []);
     useEffect(() => {
     // Tell the server when a run starts and ends, and keep the best distance in step with the account

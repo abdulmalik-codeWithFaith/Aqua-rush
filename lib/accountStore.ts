@@ -11,10 +11,13 @@ import {
 import { doc, onSnapshot, writeBatch, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "./firebase";
 
+
 export interface Profile {
   username: string;
   coins: number;
   bestDistance: number;
+  owned: string[];
+  selectedVehicle: string;
 }
 export type AccountStatus = "loading" | "signedOut" | "needsUsername" | "ready";
 
@@ -84,6 +87,9 @@ export const useAccount = create<AccountState>((set) => ({
                 username: d.username,
                 coins: d.coins ?? 0,
                 bestDistance: d.bestDistance ?? 0,
+                // Everyone owns the starter. The server adds purchases to `owned`.
+                owned: Array.from(new Set(["jetski", ...((d.owned as string[]) ?? [])])),
+                selectedVehicle: d.selectedVehicle ?? "jetski",
               },
             });
           } else {

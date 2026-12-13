@@ -36,7 +36,7 @@ export default function ProfilePage() {
             </div>
             <div>
               <dt className="text-[10px] tracking-[0.25em] text-white/50">COINS</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums">{profile.coins}</dd>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums">{profile.coins.toLocaleString("en-US")}</dd>
             </div>
           </dl>
           <button

@@ -64,6 +64,13 @@ export const coins: Coin[] = Array.from({ length: COIN_POOL }, () => ({
 
 // Smash positions, drained by the spray effect each frame
 export const smashQueue: { x: number; z: number }[] = [];
+// Vehicle modifiers, set from the selected vehicle (see vehicles.ts)
+export const mods = { speed: 1, steer: 1, jump: 1 };
+export function setVehicleMods(m: { speed: number; steer: number; jump: number }) {
+  mods.speed = m.speed;
+  mods.steer = m.steer;
+  mods.jump = m.jump;
+}
 
 export const state = {
   phase: "ready" as Phase,
@@ -164,7 +171,7 @@ export function setSteer(v: number) {
 export function jump() {
   if (state.phase !== "running" || state.paused || state.countdown > 0) return;
   if (state.y <= 0.001) {
-    state.vy = JUMP_VELOCITY;
+    state.vy = JUMP_VELOCITY * mods.jump;
     sfx("jump");
   }
 }
@@ -266,7 +273,8 @@ export function updateEngine(rawDt: number) {
   // Free steering with momentum: sideways velocity chases the steering input,
   // so the boat eases into turns and drifts a little when you let go.
   const steer = state.phase === "running" ? state.steer : 0;
-  state.vx += (steer * MAX_LAT_SPEED - state.vx) * (1 - Math.exp(-STEER_RESPONSE * dt));
+    state.vx +=
+    (steer * MAX_LAT_SPEED * mods.steer - state.vx) * (1 - Math.exp(-STEER_RESPONSE * mods.steer * dt));
   state.x += state.vx * dt;
   if (state.x > TRACK_HALF) {
     state.x = TRACK_HALF;
@@ -316,7 +324,7 @@ export function updateEngine(rawDt: number) {
     }
   }
   state.baseSpeed += (target - state.baseSpeed) * (1 - Math.exp(-2 * dt));
-  state.speed = state.baseSpeed * (1 + (POWER_SPEED_MULT - 1) * state.boost);
+    state.speed = state.baseSpeed * mods.speed * (1 + (POWER_SPEED_MULT - 1) * state.boost);
   const step = state.speed * dt;
   state.distance += step;
 

@@ -22,7 +22,7 @@ export default function Hud() {
     muted, setMuted, quality, setQuality, sync, speedUps
   } = useGameStore();
     const { status: accountStatus, profile } = useAccount();
-      const { status: saveStatus, coinsAdded } = useRunSave();
+    const { status: saveStatus, coinsAdded, capped } = useRunSave();
 
   // Blur after clicking so Space/Enter never re-triggers a focused button
   const act = (fn: () => void) => (e: MouseEvent<HTMLButtonElement>) => {
@@ -207,13 +207,17 @@ export default function Hud() {
               <div className="mt-1 text-[10px] tracking-[0.2em] text-white/60">BEST M</div>
             </div>
           </div>
-                    <p className="mt-6 h-4 text-[10px] tracking-[0.25em] text-white/70">
+          <p className="mt-6 min-h-4 text-center text-[10px] tracking-[0.25em] text-white/70">
             {saveStatus === "saving"
               ? "SAVING"
               : saveStatus === "saved"
-                ? coinsAdded > 0
-                  ? `${coinsAdded} COINS ADDED TO YOUR WALLET`
-                  : "RUN SAVED"
+                ? capped
+                  ? coinsAdded > 0
+                    ? `${coinsAdded.toLocaleString("en-US")} COINS ADDED, DAILY LIMIT REACHED`
+                    : "DAILY COIN LIMIT REACHED"
+                  : coinsAdded > 0
+                    ? `${coinsAdded.toLocaleString("en-US")} COINS ADDED TO YOUR WALLET`
+                    : "RUN SAVED"
                 : saveStatus === "guest"
                   ? "SIGN IN TO SAVE COINS"
                   : saveStatus === "error"

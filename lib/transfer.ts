@@ -49,7 +49,7 @@ export async function sendCoins(to: string, amount: number, key: string): Promis
       case "unauthorized":
         return fail("You are signed out. Sign in again.");
       case "bad-request":
-        return fail("Enter a valid username and an amount from 1 to 1000.");
+        return fail("Enter a valid username and an amount from 1 to 500,000.");
       default:
         return { ok: false, message: "Something went wrong. Try again.", retryable: true };
     }

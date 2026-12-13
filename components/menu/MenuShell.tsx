@@ -24,7 +24,7 @@ export default function MenuShell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-4 text-sm">
             <span className="flex items-center gap-1.5 font-semibold tabular-nums">
               <Coins size={16} className="text-[#f4c430]" />
-              {profile.coins}
+              {profile.coins.toLocaleString("en-US")}
             </span>
             <span className="text-white/70">{profile.username}</span>
           </div>

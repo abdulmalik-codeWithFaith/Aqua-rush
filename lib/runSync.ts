@@ -5,9 +5,10 @@ import { auth } from "./firebase";
 
 export type SaveStatus = "idle" | "guest" | "saving" | "saved" | "error";
 
-export const useRunSave = create<{ status: SaveStatus; coinsAdded: number }>(() => ({
+export const useRunSave = create<{ status: SaveStatus; coinsAdded: number; capped: boolean }>(() => ({
   status: "idle",
   coinsAdded: 0,
+  capped: false,
 }));
 
 let currentRunId: string | null = null;
@@ -27,7 +28,7 @@ async function post(path: string, body: object): Promise<Response | null> {
 // Called when a run begins. A failure only means this run will not be saved.
 export function beginRunOnServer() {
   currentRunId = null;
-  useRunSave.setState({ status: "idle", coinsAdded: 0 });
+  useRunSave.setState({ status: "idle", coinsAdded: 0, capped: false });
   starting = (async () => {
     try {
       const res = await post("/api/run/start", {});
@@ -41,28 +42,30 @@ export function beginRunOnServer() {
 // Called when a run ends
 export async function finishRunOnServer(distance: number, coins: number) {
   if (!auth.currentUser) {
-    useRunSave.setState({ status: "guest", coinsAdded: 0 });
+    useRunSave.setState({ status: "guest", coinsAdded: 0, capped: false });
     return;
   }
   await starting; // in case the run ended before the start request returned
   const runId = currentRunId;
   currentRunId = null;
   if (!runId) {
-    useRunSave.setState({ status: "error", coinsAdded: 0 });
+    useRunSave.setState({ status: "error", coinsAdded: 0, capped: false });
     return;
   }
   useRunSave.setState({ status: "saving" });
   try {
     const res = await post("/api/run/finish", { runId, distance, coins });
     if (res?.ok) {
-      const data = (await res.json()) as { accepted: boolean; coinsAdded: number };
+      const data = (await res.json()) as { accepted: boolean; coinsAdded: number; capped?: boolean };
       useRunSave.setState(
-        data.accepted ? { status: "saved", coinsAdded: data.coinsAdded } : { status: "error", coinsAdded: 0 }
+        data.accepted
+          ? { status: "saved", coinsAdded: data.coinsAdded, capped: !!data.capped }
+          : { status: "error", coinsAdded: 0, capped: false }
       );
     } else {
-      useRunSave.setState({ status: "error", coinsAdded: 0 });
+      useRunSave.setState({ status: "error", coinsAdded: 0, capped: false });
     }
   } catch {
-    useRunSave.setState({ status: "error", coinsAdded: 0 });
+    useRunSave.setState({ status: "error", coinsAdded: 0, capped: false });
   }
 }

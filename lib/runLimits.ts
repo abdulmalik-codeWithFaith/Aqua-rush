@@ -5,7 +5,7 @@ const START = 18;
 const MAX = 55;
 const LEVEL_DISTANCE = 200;
 const LEVEL_STEP = 3;
-const BOOST = 1.5; // assume the power boat boost is on the whole time (generous)
+const BOOST = 1.6; // power boat (1.5x) plus the fastest vehicle (+5%), assumed on the whole run
 const COINS_PER_METRE = 0.35; // coin rows are at least 15 m apart with 5 coins each
 
 export function maxDistance(seconds: number): number {

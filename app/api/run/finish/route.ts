@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, uidFromRequest } from "@/lib/firebaseAdmin";
 import { maxCoins, maxDistance } from "@/lib/runLimits";
-
-export const runtime = "nodejs";
+import { DAILY_EARN_CAP, runReward } from "@/lib/rewards";
 
 export async function POST(req: Request) {
   const uid = await uidFromRequest(req);
@@ -50,19 +49,48 @@ export async function POST(req: Request) {
 
       if (!plausible) {
         tx.update(runRef, { status: "rejected", distance: dist, coins: claimed, finishedAt: FieldValue.serverTimestamp() });
-        return { accepted: false as const, coinsAdded: 0, bestDistance: user.get("bestDistance") ?? 0 };
+        return {
+          accepted: false as const,
+          coinsAdded: 0,
+          capped: false,
+          bestDistance: (user.get("bestDistance") as number) ?? 0,
+        };
       }
 
-      const best = Math.max(user.get("bestDistance") ?? 0, dist);
-      tx.update(runRef, { status: "closed", distance: dist, coins: claimed, finishedAt: FieldValue.serverTimestamp() });
-      tx.update(userRef, { coins: FieldValue.increment(claimed), bestDistance: best });
-            if (claimed > 0) {
-        tx.set(userRef.collection("ledger").doc(), { type: "run", amount: claimed, createdAt: FieldValue.serverTimestamp() });
+      const best = Math.max((user.get("bestDistance") as number) ?? 0, dist);
+
+      // Daily earnings cap: the day is the current UTC date
+      const day = new Date().toISOString().slice(0, 10);
+      const earnedToday = user.get("earnedDay") === day ? ((user.get("earnedToday") as number) ?? 0) : 0;
+      const reward = runReward(dist, claimed);
+      const paid = Math.min(reward, Math.max(0, DAILY_EARN_CAP - earnedToday));
+      const capped = paid < reward;
+
+      tx.update(runRef, {
+        status: "closed",
+        distance: dist,
+        coins: claimed,
+        reward,
+        paid,
+        finishedAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(userRef, {
+        coins: FieldValue.increment(paid),
+        bestDistance: best,
+        earnedDay: day,
+        earnedToday: earnedToday + paid,
+      });
+      if (paid > 0) {
+        tx.set(userRef.collection("ledger").doc(), {
+          type: "run",
+          amount: paid,
+          createdAt: FieldValue.serverTimestamp(),
+        });
       }
-      return { accepted: true as const, coinsAdded: claimed, bestDistance: best };
+      return { accepted: true as const, coinsAdded: paid, capped, bestDistance: best };
     });
 
-    if ("error" in out) return NextResponse.json({ error: out.error }, { status: 409 });
+    if ("error" in out) return NextResponse.json(out, { status: 409 });
     return NextResponse.json(out);
   } catch (err) {
     console.error("run/finish failed", err);

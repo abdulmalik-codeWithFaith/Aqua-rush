@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, Coins, Waves } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Coins, Waves, ShoppingBag } from "lucide-react";
 import { collection, doc, getDoc, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAccount } from "@/lib/accountStore";
@@ -10,11 +10,13 @@ import { newKey, sendCoins } from "@/lib/transfer";
 
 interface Entry {
   id: string;
-  type: "sent" | "received" | "run";
+  type: "sent" | "received" | "run" | "purchase";
   amount: number;
   other?: string;
   when: string;
 }
+
+const fmt = (n: number) => n.toLocaleString("en-US");
 
 const field =
   "w-full rounded-lg border border-white/20 bg-white/5 px-4 py-3 text-sm text-white placeholder-white/40 outline-none transition focus:border-white/60";
@@ -61,7 +63,7 @@ export default function WalletPage() {
   }, [uid]);
 
   const amountNum = Number(amount);
-  const amountOk = Number.isInteger(amountNum) && amountNum >= 1 && amountNum <= 1000;
+  const amountOk = Number.isInteger(amountNum) && amountNum >= 1 && amountNum <= 500000;
 
   // Step 1: check the player exists and show their exact name before any coins move
   const review = async (e: FormEvent) => {
@@ -70,7 +72,7 @@ export default function WalletPage() {
     setNotice(null);
     const name = to.trim();
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) return setError("Enter a valid username.");
-    if (!amountOk) return setError("Enter a whole number of coins from 1 to 1000.");
+    if (!amountOk) return setError("Enter a whole number of coins from 1 to 500,000.");
     if (profile && amountNum > profile.coins) return setError("You don't have enough coins.");
     setBusy(true);
     try {
@@ -97,7 +99,7 @@ export default function WalletPage() {
     setBusy(false);
     if (res.ok) {
       keyRef.current = null;
-      setNotice(`Sent ${amountNum} coins to ${target}.`);
+      setNotice(`Sent ${fmt(amountNum)} coins to ${target}.`);
       setTarget(null);
       setTo("");
       setAmount("");
@@ -130,8 +132,8 @@ export default function WalletPage() {
       {status === "ready" && profile && (
         <>
           <div className="mt-6 flex items-center gap-3">
-            <Coins size={32} className="text-[#f4c430]" />
-            <span className="text-5xl font-semibold tabular-nums">{profile.coins}</span>
+            <Coins size={32} className="shrink-0 text-[#f4c430]" />
+            <span className="text-5xl font-semibold tabular-nums">{fmt(profile.coins)}</span>
           </div>
 
           <h2 className="mt-10 text-xs font-semibold tracking-[0.3em] text-white/60">SEND COINS</h2>
@@ -139,7 +141,7 @@ export default function WalletPage() {
           {target ? (
             <div className="mt-4 flex flex-col gap-3">
               <p className="text-sm leading-relaxed">
-                Send <span className="font-semibold">{amountNum} coins</span> to{" "}
+                Send <span className="font-semibold">{fmt(amountNum)} coins</span> to{" "}
                 <span className="font-semibold">{target}</span>? This can&apos;t be undone.
               </p>
               {error && <p className="text-xs text-[#ff9a8d]">{error}</p>}
@@ -167,7 +169,7 @@ export default function WalletPage() {
                 inputMode="numeric"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
-                maxLength={4}
+                maxLength={6}
               />
               {error && <p className="text-xs text-[#ff9a8d]">{error}</p>}
               {notice && <p className="text-xs text-[#9ee6b0]">{notice}</p>}
@@ -175,7 +177,7 @@ export default function WalletPage() {
                 {busy ? "CHECKING" : "REVIEW"}
               </button>
               <p className="text-[11px] leading-relaxed text-white/45">
-                Up to 1000 coins per transfer and 3000 per day. Accounts must be 24 hours old to send.
+                Up to 500,000 coins per transfer and 1,500,000 per day. Accounts must be 24 hours old to send.
               </p>
             </form>
           )}
@@ -186,26 +188,38 @@ export default function WalletPage() {
           ) : (
             <ul className="mt-2 divide-y divide-white/10">
               {history.map((h) => {
-                const incoming = h.type !== "sent";
-                const Icon = h.type === "run" ? Waves : incoming ? ArrowDownLeft : ArrowUpRight;
+                // Only runs and received transfers add coins. Sent transfers and purchases take them away.
+                const incoming = h.type === "run" || h.type === "received";
+                const Icon =
+                  h.type === "run"
+                    ? Waves
+                    : h.type === "purchase"
+                      ? ShoppingBag
+                      : incoming
+                        ? ArrowDownLeft
+                        : ArrowUpRight;
+                const label =
+                  h.type === "run"
+                    ? "Run reward"
+                    : h.type === "purchase"
+                      ? `Bought ${h.other}`
+                      : h.type === "sent"
+                        ? `Sent to ${h.other}`
+                        : `From ${h.other}`;
                 return (
-                  <li key={h.id} className="flex items-center justify-between py-3">
-                    <div className="flex items-center gap-3">
-                      <Icon size={18} className="text-white/60" />
-                      <div>
-                        <p className="text-sm">
-                          {h.type === "run"
-                            ? "Run reward"
-                            : h.type === "sent"
-                              ? `Sent to ${h.other}`
-                              : `From ${h.other}`}
-                        </p>
+                  <li key={h.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Icon size={18} className="shrink-0 text-white/60" />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm">{label}</p>
                         <p className="text-[11px] text-white/45">{h.when}</p>
                       </div>
                     </div>
-                    <span className={`text-sm font-semibold tabular-nums ${incoming ? "text-[#9ee6b0]" : "text-white/80"}`}>
+                    <span
+                      className={`shrink-0 text-sm font-semibold tabular-nums ${incoming ? "text-[#9ee6b0]" : "text-white/80"}`}
+                    >
                       {incoming ? "+" : "-"}
-                      {h.amount}
+                      {fmt(h.amount)}
                     </span>
                   </li>
                 );

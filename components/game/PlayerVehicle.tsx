@@ -7,10 +7,15 @@ import { state } from "@/game/engine";
 import { useModel } from "@/game/models";
 import ModelParts from "./ModelParts";
 import Rider from "./Rider";
+import { useAccount } from "@/lib/accountStore";
+import { getVehicle } from "@/lib/vehicles";
+import type { ModelKey } from "@/game/models";
 
 export default function PlayerVehicle() {
   const ref = useRef<THREE.Group>(null);
-  const model = useModel("jetski");
+    const selected = useAccount((s) => s.profile?.selectedVehicle);
+  const vehicle = getVehicle(selected);
+  const model = useModel(vehicle.id as ModelKey);
 
   useFrame(({ clock }) => {
     if (!ref.current) return;
@@ -31,7 +36,7 @@ export default function PlayerVehicle() {
 
   return (
     <group ref={ref}>
-            <Rider position={[0, 0.45, 0.35]} />
+      <Rider position={vehicle.seat} />
       {model ? (
         <group position={[0, 0.05, 0]}>
           <ModelParts model={model} />
