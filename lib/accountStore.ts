@@ -10,7 +10,7 @@ import {
 } from "firebase/auth";
 import { doc, onSnapshot, writeBatch, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "./firebase";
-
+import { DEFAULT_VEHICLE } from "./vehicles";
 
 export interface Profile {
   username: string;
@@ -83,6 +83,11 @@ export const useAccount = create<AccountState>((set) => ({
         (snap) => {
           if (snap.exists()) {
             const d = snap.data();
+                        const owned = Array.from(new Set([DEFAULT_VEHICLE, ...((d.owned as string[]) ?? [])]));
+            const sel =
+              typeof d.selectedVehicle === "string" && owned.includes(d.selectedVehicle)
+                ? d.selectedVehicle
+                : DEFAULT_VEHICLE;
             set({
               status: "ready",
               profile: {
@@ -90,10 +95,10 @@ export const useAccount = create<AccountState>((set) => ({
                 coins: d.coins ?? 0,
                 bestDistance: d.bestDistance ?? 0,
                 // Everyone owns the starter. The server adds purchases to `owned`.
-                owned: Array.from(new Set(["jetski", ...((d.owned as string[]) ?? [])])),
-                selectedVehicle: d.selectedVehicle ?? "jetski",
                 streak: d.streak ?? 0,
                 lastClaimDay: d.lastClaimDay ?? null,
+                owned,
+                selectedVehicle: sel,
               },
             });
           } else {

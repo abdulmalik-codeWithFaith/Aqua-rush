@@ -13,20 +13,38 @@ export interface Vehicle {
   description: string;
   price: number;
   stats: VehicleStats;
+  stance: "stand" | "sit"; // standing on a board, or seated in a boat
   seat: [number, number, number]; // rider position, tune if the rider floats or sinks
+  baseY: number; // how high the craft sits above the average waterline
+  modelY: number; // fine offset for the model inside the craft
 }
 
-export const DEFAULT_VEHICLE = "jetski";
+export const DEFAULT_VEHICLE = "board";
+
+const BOAT = { stance: "sit", baseY: 0.15, modelY: 0.05 } as const;
 
 export const VEHICLES: Vehicle[] = [
   {
-    id: "jetski",
-    name: "Starter Jet Ski",
-    kind: "Jet ski",
-    description: "Balanced and reliable. Everyone starts here.",
+    id: "board",
+    name: "Wave Board",
+    kind: "Water skate",
+    description: "Stand and carve. Light, easy to turn, and yours from the start.",
     price: 0,
-    stats: { speed: 5, handling: 5, jump: 5 },
+    stats: { speed: 5, handling: 6, jump: 5 },
+    stance: "stand",
+    seat: [0, 0.09, 0.1],
+    baseY: 0.04,
+    modelY: -0.02,
+  },
+  {
+    id: "jetski",
+    name: "Jet Ski",
+    kind: "Jet ski",
+    description: "A proper engine under you. A touch faster, a touch heavier.",
+    price: 500_000,
+    stats: { speed: 6, handling: 5, jump: 4 },
     seat: [0, 0.45, 0.35],
+    ...BOAT,
   },
   {
     id: "reef",
@@ -36,6 +54,7 @@ export const VEHICLES: Vehicle[] = [
     price: 750_000,
     stats: { speed: 4, handling: 7, jump: 6 },
     seat: [0, 0.45, 0.35],
+    ...BOAT,
   },
   {
     id: "tide",
@@ -45,6 +64,7 @@ export const VEHICLES: Vehicle[] = [
     price: 1_500_000,
     stats: { speed: 6, handling: 5, jump: 5 },
     seat: [0, 0.45, 0.35],
+    ...BOAT,
   },
   {
     id: "sunfire",
@@ -54,6 +74,7 @@ export const VEHICLES: Vehicle[] = [
     price: 2_500_000,
     stats: { speed: 6, handling: 6, jump: 6 },
     seat: [0, 0.45, 0.35],
+    ...BOAT,
   },
   {
     id: "hover",
@@ -63,6 +84,7 @@ export const VEHICLES: Vehicle[] = [
     price: 4_000_000,
     stats: { speed: 5, handling: 6, jump: 7 },
     seat: [0, 0.5, 0.35],
+    ...BOAT,
   },
   {
     id: "apex",
@@ -72,6 +94,7 @@ export const VEHICLES: Vehicle[] = [
     price: 6_000_000,
     stats: { speed: 7, handling: 6, jump: 5 },
     seat: [0, 0.45, 0.35],
+    ...BOAT,
   },
 ];
 

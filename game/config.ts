@@ -46,3 +46,8 @@ export const COLORS = {
   sky: "#a8d4e6",
   fog: "#a8d4e6",
 };
+
+// Bends in the course
+export const BEND_MIN = 0.0004; // how sharply the world curves (visual and sideways push)
+export const BEND_MAX = 0.0009;
+export const BEND_DRIFT = 3000; // sideways push per unit of curve

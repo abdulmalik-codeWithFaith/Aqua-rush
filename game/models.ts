@@ -7,7 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 export type ModelKey =
   | "jetski" | "powerboat" | "log" | "rock" | "barrel" | "buoy"
   | "palmA" | "palmB"
-  | "reef" | "tide" | "sunfire" | "hover" | "apex";
+  | "reef" | "tide" | "sunfire" | "hover" | "apex" | "board";
 
 interface ModelConfig {
   url: string;
@@ -31,10 +31,11 @@ export const MODELS: Record<ModelKey, ModelConfig> = {
   sunfire: { url: "/models/sunfire.glb", size: 2.4, rotY: Math.PI },
   hover: { url: "/models/hover.glb", size: 2.2, rotY: Math.PI },
   apex: { url: "/models/apex.glb", size: 2.4, rotY: Math.PI },
+  board: { url: "/models/board.glb", size: 2.2, rotY: 0 },
 };
 
 // Needed to start playing. Garage vehicles load only when someone looks at or uses them.
-const CORE: ModelKey[] = ["jetski", "powerboat", "log", "rock", "barrel", "buoy", "palmA", "palmB"];
+const CORE: ModelKey[] = ["board", "powerboat", "log", "rock", "barrel", "buoy", "palmA", "palmB"];
 
 export interface ModelPart {
   geometry: THREE.BufferGeometry;

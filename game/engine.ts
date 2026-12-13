@@ -26,6 +26,9 @@ import {
   BOAT_SPAWN_Z,
   BOAT_SPEED_FACTOR,
   BOAT_HD,
+    BEND_MIN,
+  BEND_MAX,
+  BEND_DRIFT,
 } from "./config";
 import { saveBest } from "./storage";
 import { sfx } from "./audio";
@@ -64,6 +67,8 @@ export const coins: Coin[] = Array.from({ length: COIN_POOL }, () => ({
 
 // Smash positions, drained by the spray effect each frame
 export const smashQueue: { x: number; z: number }[] = [];
+// Landings waiting to become splashes, drained by the spray effect
+export const splashQueue: { x: number; power: number }[] = [];
 // Vehicle modifiers, set from the selected vehicle (see vehicles.ts)
 export const mods = { speed: 1, steer: 1, jump: 1 };
 export function setVehicleMods(m: { speed: number; steer: number; jump: number }) {
@@ -105,6 +110,16 @@ export const state = {
     level: 0,
   baseSpeed: START_SPEED,
   speedUps: 0,
+  time: 0,
+  dip: 0, // how far the craft has sunk into the water after a landing
+  dipV: 0,
+  splashAt: -10,
+  splashStr: 0,
+  splashX: 0,
+  curve: 0, // current bend of the course (positive curves to the right)
+  curveTarget: 0,
+  curveLeft: 200, // metres until the next bend starts or ends
+  duck: 0, // 0 to 1, used by the rider (driven by the ducking move in Part 2)
 };
 
 export function getScore() {
@@ -147,6 +162,16 @@ export function resetEngine() {
     state.level = 0;
   state.baseSpeed = START_SPEED;
   state.speedUps = 0;
+    state.time = 0;
+  state.dip = 0;
+  state.dipV = 0;
+  state.splashAt = -10;
+  state.splashStr = 0;
+  state.curve = 0;
+  state.curveTarget = 0;
+  state.curveLeft = 200;
+  state.duck = 0;
+  splashQueue.length = 0;
   smashQueue.length = 0;
   for (const o of obstacles) o.active = false;
   for (const c of coins) c.active = false;
@@ -269,12 +294,23 @@ function smash(o: Obstacle) {
 export function updateEngine(rawDt: number) {
   const dt = Math.min(rawDt, 0.05);
   if (state.paused) return;
+    state.time += dt;
 
+  // After a landing the craft sinks into the water, then springs back up
+  state.dipV += (-110 * state.dip - 12 * state.dipV) * dt;
+  state.dip += state.dipV * dt;
+  if (state.dip < -0.05) {
+    state.dip = -0.05;
+    state.dipV = 0;
+  }
   // Free steering with momentum: sideways velocity chases the steering input,
   // so the boat eases into turns and drifts a little when you let go.
+
   const steer = state.phase === "running" ? state.steer : 0;
-    state.vx +=
-    (steer * MAX_LAT_SPEED * mods.steer - state.vx) * (1 - Math.exp(-STEER_RESPONSE * mods.steer * dt));
+  // Bends push the craft toward the outside of the turn, so you have to steer into them
+  const drift = state.phase === "running" && state.countdown <= 0 ? -state.curve * BEND_DRIFT : 0;
+  state.vx +=
+    (steer * MAX_LAT_SPEED * mods.steer + drift - state.vx) * (1 - Math.exp(-STEER_RESPONSE * mods.steer * dt));
   state.x += state.vx * dt;
   if (state.x > TRACK_HALF) {
     state.x = TRACK_HALF;
@@ -289,10 +325,20 @@ export function updateEngine(rawDt: number) {
   if (state.y > 0 || state.vy > 0) {
     state.vy -= GRAVITY * dt;
     state.y += state.vy * dt;
-    if (state.y <= 0) {
+        if (state.y <= 0) {
+      const impact = -state.vy;
       if (state.phase === "running") sfx("splash");
       state.y = 0;
       state.vy = 0;
+      if (impact > 3) {
+        // Hard landings sink deeper and throw more spray
+        state.dip = Math.min(0.34, impact * 0.024);
+        state.dipV = 0;
+        state.splashAt = state.time;
+        state.splashStr = Math.min(1, impact / 12);
+        state.splashX = state.x;
+        if (splashQueue.length < 4) splashQueue.push({ x: state.x, power: Math.min(1, impact / 12) });
+      }
     }
   }
 
@@ -327,6 +373,18 @@ export function updateEngine(rawDt: number) {
     state.speed = state.baseSpeed * mods.speed * (1 + (POWER_SPEED_MULT - 1) * state.boost);
   const step = state.speed * dt;
   state.distance += step;
+    // Bends: long gentle curves separated by straights
+  state.curveLeft -= step;
+  if (state.curveLeft <= 0) {
+    if (state.curveTarget === 0) {
+      state.curveTarget = (Math.random() < 0.5 ? -1 : 1) * (BEND_MIN + Math.random() * (BEND_MAX - BEND_MIN));
+      state.curveLeft = 160 + Math.random() * 140;
+    } else {
+      state.curveTarget = 0;
+      state.curveLeft = 180 + Math.random() * 200;
+    }
+  }
+  state.curve += (state.curveTarget - state.curve) * (1 - Math.exp(-0.8 * dt));
 
   // Power boat: countdown
   if (state.power) {

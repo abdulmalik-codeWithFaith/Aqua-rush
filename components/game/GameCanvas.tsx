@@ -12,6 +12,7 @@ import GameLoop from "./GameLoop";
 import { COLORS } from "@/game/config";
 import { useGameStore } from "@/game/store";
 import EdgeMarkers from "./EdgeMarkers";
+import BendPatcher from "./BendPatcher";
 
 export default function GameCanvas() {
   const quality = useGameStore((s) => s.quality);
@@ -25,6 +26,7 @@ export default function GameCanvas() {
       <fog attach="fog" args={[COLORS.fog, 60, 220]} />
       <hemisphereLight args={["#cfeaff", "#1b5e73", 0.9]} />
       <directionalLight position={[8, 14, 6]} intensity={2.2} />
+      <BendPatcher />
       <GameLoop />
       <Ocean />
       <Scenery />

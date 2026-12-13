@@ -201,7 +201,7 @@ export default function Scenery() {
       {/* Sun: unaffected by fog so it stays visible on the horizon */}
       <mesh position={[-60, 45, -320]}>
         <sphereGeometry args={[14, 16, 16]} />
-        <meshBasicMaterial color="#fff6dc" fog={false} />
+          <meshBasicMaterial color="#fff6dc" fog={false} userData={{ noBend: true }} />
       </mesh>
 
       <instancedMesh ref={baseRef} args={[undefined, undefined, ISLANDS]} frustumCulled={false}>
