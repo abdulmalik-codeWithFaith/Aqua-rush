@@ -40,7 +40,7 @@ export function beginRunOnServer() {
 }
 
 // Called when a run ends
-export async function finishRunOnServer(distance: number, coins: number) {
+export async function finishRunOnServer(distance: number, coins: number, nearMisses = 0, smashed = 0) {
   if (!auth.currentUser) {
     useRunSave.setState({ status: "guest", coinsAdded: 0, capped: false });
     return;
@@ -54,7 +54,7 @@ export async function finishRunOnServer(distance: number, coins: number) {
   }
   useRunSave.setState({ status: "saving" });
   try {
-    const res = await post("/api/run/finish", { runId, distance, coins });
+    const res = await post("/api/run/finish", { runId, distance, coins, nearMisses, smashed });
     if (res?.ok) {
       const data = (await res.json()) as { accepted: boolean; coinsAdded: number; capped?: boolean };
       useRunSave.setState(

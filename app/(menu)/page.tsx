@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useAccount } from "@/lib/accountStore";
+import { utcDay } from "@/lib/missions";
 
 export default function HomePage() {
   const { status, profile } = useAccount();
@@ -24,7 +25,23 @@ export default function HomePage() {
       >
         PLAY
       </Link>
-
+      <Link
+        href="/leaderboard"
+        className="mt-3 flex h-12 w-full items-center justify-center rounded-full border border-white/30 text-sm font-semibold tracking-[0.25em] transition active:scale-95"
+      >
+        LEADERBOARD
+      </Link>
+            <Link
+        href="/daily"
+        className="mt-3 flex h-12 w-full items-center justify-center gap-3 rounded-full border border-white/30 text-sm font-semibold tracking-[0.25em] transition active:scale-95"
+      >
+        DAILY
+        {status === "ready" && profile && profile.lastClaimDay !== utcDay() && (
+          <span className="rounded-full bg-[#f4c430] px-2 py-0.5 text-[10px] tracking-[0.15em] text-[#0b2f44]">
+            READY
+          </span>
+        )}
+      </Link>
       {status === "ready" && profile ? (
         <p className="mt-5 text-center text-xs tracking-[0.2em] text-white/60">
           BEST {profile.bestDistance} M

@@ -18,6 +18,8 @@ export interface Profile {
   bestDistance: number;
   owned: string[];
   selectedVehicle: string;
+    streak: number;
+  lastClaimDay: string | null;
 }
 export type AccountStatus = "loading" | "signedOut" | "needsUsername" | "ready";
 
@@ -90,6 +92,8 @@ export const useAccount = create<AccountState>((set) => ({
                 // Everyone owns the starter. The server adds purchases to `owned`.
                 owned: Array.from(new Set(["jetski", ...((d.owned as string[]) ?? [])])),
                 selectedVehicle: d.selectedVehicle ?? "jetski",
+                streak: d.streak ?? 0,
+                lastClaimDay: d.lastClaimDay ?? null,
               },
             });
           } else {

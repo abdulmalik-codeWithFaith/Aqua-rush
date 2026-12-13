@@ -39,7 +39,8 @@ export default function GameClient() {
       const from = prev;
       prev = s.phase;
       if (s.phase === "running" && from !== "running") beginRunOnServer();
-      else if (s.phase === "over") void finishRunOnServer(Math.floor(state.distance), state.collected);
+      else if (s.phase === "over")
+        void finishRunOnServer(Math.floor(state.distance), state.collected, state.nearMisses, state.smashed);
     });
     const unsubAccount = useAccount.subscribe((a) => {
       const best = a.profile?.bestDistance ?? 0;
