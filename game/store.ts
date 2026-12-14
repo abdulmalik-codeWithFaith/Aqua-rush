@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { state, getScore, type Phase } from "./engine";
+import { state, chase, getScore, type Phase } from "./engine";
 import { applyMuted } from "./audio";
 import { saveQuality, type Quality } from "./storage";
 
@@ -17,13 +17,17 @@ interface HudState {
   boatIncoming: boolean;
   paused: boolean;
   countdown: number;
+  speedUps: number;
+  revives: number;
+  saveLeft: number;
+  chaseOn: boolean;
+  chaseGap: number;
+  escapes: number;
   muted: boolean;
   quality: Quality;
   setMuted: (m: boolean) => void;
   setQuality: (q: Quality) => void;
   sync: () => void;
-  speedUps: number;
-  
 }
 
 export const useGameStore = create<HudState>((set) => ({
@@ -40,9 +44,14 @@ export const useGameStore = create<HudState>((set) => ({
   boatIncoming: false,
   paused: false,
   countdown: 0,
+  speedUps: 0,
+  revives: 0,
+  saveLeft: 0,
+  chaseOn: false,
+  chaseGap: 0,
+  escapes: 0,
   muted: false,
   quality: "high",
-  speedUps: 0,
   setMuted: (m) => {
     applyMuted(m);
     set({ muted: m });
@@ -67,5 +76,10 @@ export const useGameStore = create<HudState>((set) => ({
       paused: state.paused,
       countdown: Math.ceil(state.countdown),
       speedUps: state.speedUps,
+      revives: state.revives,
+      saveLeft: Math.ceil(Math.max(0, state.saveLeft)),
+      chaseOn: chase.active,
+      chaseGap: Math.round(chase.gap * 10) / 10,
+      escapes: state.escapes,
     }),
 }));

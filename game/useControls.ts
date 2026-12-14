@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import { canRestart, jump, pause, resume, setSteer, startRun, state } from "./engine";
 import { loadMuted, unlockAudio } from "./audio";
 import { loadBest, loadQuality } from "./storage";
 import { useGameStore } from "./store";
+import { canRestart, duck, jump, pause, resume, setSteer, startRun, state } from "./engine";
 
 const DEAD_ZONE = 8; // px of drag before steering starts
 const FULL_STEER = 60; // px of drag (past the dead zone) for full steering
@@ -56,6 +56,11 @@ export function useControls() {
           e.preventDefault();
           if (state.phase === "ready" || canRestart()) begin();
           else jump();
+          break;
+        case "ArrowDown":
+        case "KeyS":
+          e.preventDefault();
+          duck();
           break;
         case "Enter":
           if (state.phase === "ready" || canRestart()) begin();
@@ -115,6 +120,12 @@ export function useControls() {
       if (dy < -JUMP_SWIPE && Math.abs(dy) > Math.abs(dx)) {
         jump();
         sy = y; // allow another jump later in the same touch
+        return;
+      }
+
+      if (dy > JUMP_SWIPE && Math.abs(dy) > Math.abs(dx)) {
+        duck();
+        sy = y; // allow another duck later in the same touch
         return;
       }
 

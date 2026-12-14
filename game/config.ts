@@ -35,12 +35,6 @@ export const BOAT_HD = 4.5;
 
 export const PLAYER = { hw: 0.45, hd: 1.0 };
 
-export const OBSTACLE_TYPES = [
-  { name: "log", hw: 0.9, hd: 0.35, h: 0.6 },
-  { name: "rock", hw: 0.75, hd: 0.75, h: 1.1 },
-  { name: "barrel", hw: 0.42, hd: 0.42, h: 0.9 },
-  { name: "buoy", hw: 0.4, hd: 0.4, h: 1.3 },
-] as const;
 
 export const COLORS = {
   sky: "#a8d4e6",
@@ -51,3 +45,33 @@ export const COLORS = {
 export const BEND_MIN = 0.0004; // how sharply the world curves (visual and sideways push)
 export const BEND_MAX = 0.0009;
 export const BEND_DRIFT = 3000; // sideways push per unit of curve
+
+export interface ObstacleDef {
+  name: string;
+  hw: number; // half width
+  hd: number; // half depth
+  h: number; // top of the obstacle. Anything under ~2.3 can be jumped.
+  low?: number; // underside height: set for gates you must duck under
+}
+
+export const OBSTACLE_TYPES: ObstacleDef[] = [
+  { name: "log", hw: 0.9, hd: 0.35, h: 0.6 }, // jump over
+  { name: "rock", hw: 1.2, hd: 1.15, h: 2.6 }, // too tall to jump: steer around
+  { name: "barrel", hw: 0.42, hd: 0.42, h: 0.9 }, // jump over
+  { name: "buoy", hw: 0.4, hd: 0.4, h: 1.3 }, // jump over
+  { name: "gate", hw: 1.25, hd: 0.3, h: 2.6, low: 0.9 }, // duck under
+];
+
+// Ducking
+export const STAND_H = 1.7; // rider height standing
+export const DUCK_H = 0.7; // rider height ducking
+export const DUCK_TIME = 0.8; // seconds a duck lasts
+export const GATE_FIRST = 150; // metres before gates appear (set to 0 to test)
+
+// Shark chase
+export const CREATURE_FIRST = 600; // metres before the first shark (set to 50 to test)
+export const CHASE_START_GAP = 14; // metres between you and the shark when it starts
+export const CHASE_SPEED_MULT = 1.03; // shark speed relative to yours when it starts
+export const CHASE_SPEED_ADD = 0.4;
+export const CHASE_ESCAPE = 30; // gap at which it gives up
+export const CHASE_CLEAN_BONUS = 1.5; // metres gained for each clean dodge

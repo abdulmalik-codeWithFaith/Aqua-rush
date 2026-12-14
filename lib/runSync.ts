@@ -69,3 +69,24 @@ export async function finishRunOnServer(distance: number, coins: number, nearMis
     useRunSave.setState({ status: "error", coinsAdded: 0, capped: false });
   }
 }
+
+export async function reviveOnServer(): Promise<{ ok: true } | { ok: false; message: string }> {
+  await starting;
+  const runId = currentRunId;
+  if (!runId) return { ok: false, message: "This run isn't being saved, so it can't be continued." };
+  try {
+    const res = await post("/api/run/revive", { runId });
+    const data = (await res?.json().catch(() => ({}))) as { ok?: boolean; error?: string } | undefined;
+    if (res?.ok && data?.ok) return { ok: true };
+    switch (data?.error) {
+      case "insufficient":
+        return { ok: false, message: "You don't have enough coins." };
+      case "limit":
+        return { ok: false, message: "No more saves in this run." };
+      default:
+        return { ok: false, message: "Could not take payment. Try again." };
+    }
+  } catch {
+    return { ok: false, message: "No connection. Check your internet and try again." };
+  }
+}

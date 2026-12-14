@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, Coins, Waves, ShoppingBag, Gift } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Coins, Waves, ShoppingBag, Gift, LifeBuoy } from "lucide-react";
 import { collection, doc, getDoc, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAccount } from "@/lib/accountStore";
@@ -10,7 +10,7 @@ import { newKey, sendCoins } from "@/lib/transfer";
 
 interface Entry {
   id: string;
-  type: "sent" | "received" | "run" | "purchase" | "mission" | "daily";
+  type: "sent" | "received" | "run" | "purchase" | "mission" | "daily" | "revive";
   amount: number;
   other?: string;
   when: string;
@@ -188,29 +188,35 @@ export default function WalletPage() {
           ) : (
             <ul className="mt-2 divide-y divide-white/10">
               {history.map((h) => {
-                const incoming = h.type !== "sent" && h.type !== "purchase";
+                                // Runs, received transfers and daily rewards add coins. Sent transfers, purchases and Save Me take them away.
+                const incoming = h.type !== "sent" && h.type !== "purchase" && h.type !== "revive";
                 const Icon =
                   h.type === "run"
                     ? Waves
                     : h.type === "purchase"
                       ? ShoppingBag
-                      : h.type === "mission" || h.type === "daily"
-                        ? Gift
-                        : incoming
-                          ? ArrowDownLeft
-                          : ArrowUpRight;
+                      : h.type === "revive"
+                        ? LifeBuoy
+                        : h.type === "mission" || h.type === "daily"
+                          ? Gift
+                          : incoming
+                            ? ArrowDownLeft
+                            : ArrowUpRight;
                 const label =
                   h.type === "run"
                     ? "Run reward"
                     : h.type === "purchase"
                       ? `Bought ${h.other}`
-                      : h.type === "mission"
-                        ? `Mission: ${h.other}`
-                        : h.type === "daily"
-                          ? `Daily reward, ${h.other}`
-                          : h.type === "sent"
-                            ? `Sent to ${h.other}`
-                            : `From ${h.other}`;
+                      : h.type === "revive"
+                        ? h.other ?? "Save Me"
+                        : h.type === "mission"
+                          ? `Mission: ${h.other}`
+                          : h.type === "daily"
+                            ? `Daily reward, ${h.other}`
+                            : h.type === "sent"
+                              ? `Sent to ${h.other}`
+                              : `From ${h.other}`;
+                
                 return (
                   <li key={h.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="flex min-w-0 items-center gap-3">

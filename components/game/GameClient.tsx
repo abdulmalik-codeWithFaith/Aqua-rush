@@ -38,10 +38,11 @@ export default function GameClient() {
       if (s.phase === prev) return;
       const from = prev;
       prev = s.phase;
-      if (s.phase === "running" && from !== "running") beginRunOnServer();
+      if (s.phase === "running" && (from === "ready" || from === "over")) beginRunOnServer();
       else if (s.phase === "over")
         void finishRunOnServer(Math.floor(state.distance), state.collected, state.nearMisses, state.smashed);
     });
+    
     const unsubAccount = useAccount.subscribe((a) => {
       const best = a.profile?.bestDistance ?? 0;
       if (best > state.best) {
@@ -53,6 +54,13 @@ export default function GameClient() {
       unsubGame();
       unsubAccount();
     };
+  }, []);
+    useEffect(() => {
+    const set = () => {
+      state.canRevive = useAccount.getState().status === "ready";
+    };
+    set();
+    return useAccount.subscribe(set);
   }, []);
   return (
     <div className="relative h-full w-full touch-none">

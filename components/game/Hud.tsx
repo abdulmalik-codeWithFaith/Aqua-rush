@@ -1,15 +1,16 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
+
 import { Coins, Gauge, Pause, Play, Volume2, VolumeX, ChevronLeft } from "lucide-react";
 import { motion } from "framer-motion";
 import { useGameStore } from "@/game/store";
-import { pause, resume, resetEngine, startRun } from "@/game/engine";
-import { POWER_DURATION } from "@/game/config";
 import Link from "next/link";
 import { useAccount } from "@/lib/accountStore";
-import { useRunSave } from "@/lib/runSync";
-
+import { pause, resume, resetEngine, startRun, declineRevive, holdSave, reviveRun } from "@/game/engine";
+import { POWER_DURATION, CHASE_ESCAPE } from "@/game/config";
+import { useRunSave, reviveOnServer } from "@/lib/runSync";
+import { reviveCost } from "@/lib/revive";
 const primaryBtn =
   "pointer-events-auto rounded-full bg-white px-10 py-3 text-sm font-semibold tracking-[0.2em] text-[#0b2f44] transition active:scale-95";
 const ghostBtn =
@@ -19,9 +20,32 @@ export default function Hud() {
   const {
     phase, distance, speed, coins, score, best, newBest, nearMisses,
     power, powerLeft, boatIncoming, paused, countdown,
-    muted, setMuted, quality, setQuality, sync, speedUps
+    muted, setMuted, quality, setQuality, sync, speedUps, revives, saveLeft, chaseOn, chaseGap, escapes,
   } = useGameStore();
     const { status: accountStatus, profile } = useAccount();
+      const [reviving, setReviving] = useState(false);
+  const [reviveErr, setReviveErr] = useState<string | null>(null);
+  const cost = reviveCost(revives);
+  const canAfford = !!profile && profile.coins >= cost;
+
+  const doRevive = async () => {
+    setReviving(true);
+    setReviveErr(null);
+    holdSave(true); // the countdown waits while the server takes payment
+    const r = await reviveOnServer();
+    holdSave(false);
+    setReviving(false);
+    if (r.ok) {
+      reviveRun();
+      sync();
+    } else {
+      setReviveErr(r.message);
+    }
+  };
+  const doDecline = () => {
+    declineRevive();
+    sync();
+  };
     const { status: saveStatus, coinsAdded, capped } = useRunSave();
 
   // Blur after clicking so Space/Enter never re-triggers a focused button
@@ -90,7 +114,7 @@ export default function Hud() {
               START
             </button>
             <p className="text-xs tracking-wide text-white/80">
-              Hold A / D to steer, Space to jump. On mobile, drag to steer and swipe up to jump.
+                A / D to steer, Space to jump, S to duck. On mobile, drag to steer, swipe up to jump and down to duck.
             </p>
           </div>
         </div>
@@ -176,7 +200,58 @@ export default function Hud() {
           </Link>
         </div>
       )}
+            {phase === "running" && !paused && chaseOn && (
+        <>
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `radial-gradient(ellipse at center, transparent 55%, rgba(200,30,30,${chaseGap < 7 ? 0.45 : 0.18}) 100%)`,
+            }}
+          />
+          <div className="absolute left-1/2 top-16 w-44 -translate-x-1/2 text-center">
+            <div className="text-[10px] font-semibold tracking-[0.3em]">SHARK CHASING</div>
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/25">
+              <div
+                className="h-full bg-[#ff6b5b] transition-[width] duration-100 ease-linear"
+                style={{ width: `${Math.max(3, Math.min(100, (chaseGap / CHASE_ESCAPE) * 100))}%` }}
+              />
+            </div>
+            <div className="mt-1 text-[10px] tracking-[0.2em] text-white/70">KEEP IT BEHIND YOU</div>
+          </div>
+        </>
+      )}
 
+      {phase === "running" && !paused && escapes > 0 && (
+        <motion.div
+          key={escapes}
+          initial={{ opacity: 0, scale: 1.3 }}
+          animate={{ opacity: [0, 1, 1, 0], scale: [1.3, 1, 1, 1] }}
+          transition={{ duration: 1.4, times: [0, 0.15, 0.7, 1] }}
+          className="absolute left-0 right-0 top-48 text-center text-sm font-semibold tracking-[0.4em]"
+        >
+          SHARK LOST
+        </motion.div>
+      )}
+
+      {phase === "saveme" && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#06202e]/70 px-6">
+          <p className="text-xs tracking-[0.35em] text-white/70">YOU CRASHED</p>
+          <div className="text-7xl font-semibold tabular-nums leading-none">{saveLeft}</div>
+          <p className="text-xs tracking-[0.2em] text-white/60">{distance} M SO FAR</p>
+          <button onClick={(e) => { e.currentTarget.blur(); void doRevive(); }} disabled={reviving || !canAfford} className={`${primaryBtn} mt-4 disabled:opacity-50`}>
+            {reviving ? "PLEASE WAIT" : `SAVE ME  ${cost.toLocaleString("en-US")}`}
+          </button>
+          {!canAfford && profile && (
+            <p className="text-xs text-white/70">
+              You need {(cost - profile.coins).toLocaleString("en-US")} more coins.
+            </p>
+          )}
+          {reviveErr && <p className="text-xs text-[#ff9a8d]">{reviveErr}</p>}
+          <button onClick={(e) => { e.currentTarget.blur(); doDecline(); }} disabled={reviving} className={`${ghostBtn} disabled:opacity-50`}>
+            NO THANKS
+          </button>
+        </div>
+      )}
       {phase === "over" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#06202e]/60 px-6">
           <p className="text-xs tracking-[0.3em] text-white/70">RUN OVER</p>

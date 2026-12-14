@@ -21,7 +21,7 @@ export const MODELS: Record<ModelKey, ModelConfig> = {
   jetski: { url: "/models/jetski.glb", size: 2.4, rotY: Math.PI },
   powerboat: { url: "/models/powerboat.glb", size: 8, rotY: Math.PI },
   log: { url: "/models/log.glb", size: 1.8, rotY: 0 },
-  rock: { url: "/models/rock.glb", size: 1.5, rotY: 0 },
+  rock: { url: "/models/rock.glb", size: 2.6, rotY: 0 },
   barrel: { url: "/models/barrel.glb", size: 0.95, rotY: 0 },
   buoy: { url: "/models/buoy.glb", size: 1.3, rotY: 0 },
   palmA: { url: "/models/palm-a.glb", size: 3, rotY: 0, anchor: "base" },

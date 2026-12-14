@@ -13,7 +13,7 @@ import { COLORS } from "@/game/config";
 import { useGameStore } from "@/game/store";
 import EdgeMarkers from "./EdgeMarkers";
 import BendPatcher from "./BendPatcher";
-
+import Creature from "./Creature";
 export default function GameCanvas() {
   const quality = useGameStore((s) => s.quality);
 
@@ -32,6 +32,7 @@ export default function GameCanvas() {
       <Scenery />
       <EdgeMarkers />
       <Obstacles />
+      <Creature />
       <Coins />
       <PlayerVehicle />
       <PowerBoat />

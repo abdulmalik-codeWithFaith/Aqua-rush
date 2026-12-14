@@ -43,8 +43,14 @@ export default function GameLoop() {
 
     // Crash shake
     const since = performance.now() - state.overAt;
-    if (state.phase === "over" && since < 450) {
+  if ((state.phase === "over" || state.phase === "saveme") && since < 450) {
       const a = (1 - since / 450) * 0.3;
+      camera.position.x += (Math.random() - 0.5) * a;
+      camera.position.y += (Math.random() - 0.5) * a;
+    }
+        const lunge = performance.now() - state.lungeAt;
+    if (lunge < 300) {
+      const a = (1 - lunge / 300) * 0.25;
       camera.position.x += (Math.random() - 0.5) * a;
       camera.position.y += (Math.random() - 0.5) * a;
     }

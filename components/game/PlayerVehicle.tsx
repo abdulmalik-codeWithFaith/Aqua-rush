@@ -23,7 +23,7 @@ export default function PlayerVehicle() {
     const g = ref.current;
     if (!g) return;
     g.visible = !state.power; // the power boat carries the player
-    const crashed = state.phase === "over";
+    const crashed = state.phase === "over" || state.phase === "saveme";
 
     // Ride the real swells: height and tilt come from the same waves the water draws
     const w = waveAt(state.x, 0, state.time, state.distance);

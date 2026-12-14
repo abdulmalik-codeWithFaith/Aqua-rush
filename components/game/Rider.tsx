@@ -68,6 +68,7 @@ export default function Rider({
     const t = clock.elapsedTime;
     const sit = stance === "sit";
     const crashed = state.phase === "over";
+    
 
     const speedN = clamp((state.speed - 18) / 37, 0, 1);
     const lat = clamp(state.vx / 11, -1, 1);

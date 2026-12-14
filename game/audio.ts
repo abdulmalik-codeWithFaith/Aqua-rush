@@ -5,7 +5,7 @@ import type { Phase } from "./engine";
 const KEY = "aquarush.muted";
 export type Sfx =
   | "coin" | "jump" | "splash" | "crash" | "near"
-  | "power" | "smash" | "powerend" | "tick" | "go";
+  | "power" | "smash" | "powerend" | "tick" | "go" | "duck" | "alarm";
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
@@ -99,7 +99,7 @@ export function updateAudio(phase: Phase, speed: number, airborne: boolean) {
   if (!ctx || !engineOsc || !engineGain || !engineFilter) return;
   const t = ctx.currentTime;
   const running = phase === "running";
-  const gain = phase === "over" ? 0 : running ? (airborne ? 0.05 : 0.1) : 0.03;
+  const gain = phase === "over" || phase === "saveme" ? 0 : running ? (airborne ? 0.05 : 0.1) : 0.03;
   engineGain.gain.setTargetAtTime(gain, t, 0.08);
   engineOsc.frequency.setTargetAtTime(running ? 48 + (speed - 14) * 2.6 : 42, t, 0.1);
   engineFilter.frequency.setTargetAtTime(300 + (running ? (speed - 14) * 18 : 0), t, 0.1);
@@ -193,6 +193,13 @@ export function sfx(name: Sfx) {
     case "go":
       tone(ctx, master, 784, 784, 0.28, "sine", 0.18);
       tone(ctx, master, 1175, 1175, 0.4, "sine", 0.14, 0.08);
+      break;
+        case "duck":
+      burst(ctx, master, 0.18, 900, "bandpass", 0.07);
+      break;
+    case "alarm":
+      tone(ctx, master, 740, 520, 0.18, "square", 0.1);
+      tone(ctx, master, 740, 520, 0.18, "square", 0.1, 0.22);
       break;
   }
 }
