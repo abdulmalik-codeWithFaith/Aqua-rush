@@ -125,14 +125,22 @@ export class RaceRoom extends Room {
     this.setSimulationInterval((ms) => this.tick(ms / 1000), 50);
   }
 
-  async onAuth(_client: Client, options: { token?: string }) {
+    async onAuth(_client: Client, options: { token?: string }) {
     let uid: string;
     try {
       uid = (await adminAuth().verifyIdToken(String(options?.token ?? ""))).uid;
-    } catch {
+    } catch (e) {
+      // The real reason shows up here, in the server window
+      console.error("[auth] could not verify the player's login:", (e as Error)?.message ?? e);
       throw new ServerError(401, "unauthorized");
     }
-    const snap = await adminDb().doc(`users/${uid}`).get();
+    let snap;
+    try {
+      snap = await adminDb().doc(`users/${uid}`).get();
+    } catch (e) {
+      console.error("[auth] could not read the player's profile:", (e as Error)?.message ?? e);
+      throw new ServerError(500, "server");
+    }
     if (!snap.exists) throw new ServerError(403, "no-profile");
     if (this.phase !== "lobby") throw new ServerError(403, "race-started");
     for (const p of this.players.values()) {
