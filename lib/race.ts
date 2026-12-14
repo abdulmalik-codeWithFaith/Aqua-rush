@@ -1,0 +1,303 @@
+"use client";
+
+import { Client, Room } from "colyseus.js";
+import { create } from "zustand";
+import { auth } from "./firebase";
+import { getVehicle, modsFor } from "./vehicles";
+import { stepLateral } from "./raceSim";
+
+const WS_URL = process.env.NEXT_PUBLIC_RACE_SERVER_URL ?? "ws://localhost:2567";
+const HTTP_URL = WS_URL.replace(/^ws/, "http");
+
+export type RaceStatus = "idle" | "connecting" | "lobby" | "countdown" | "racing" | "finished" | "error";
+
+export interface LobbyPlayer {
+  id: string;
+  username: string;
+  vehicle: string;
+  ready: boolean;
+  host: boolean;
+}
+export interface LobbyInfo {
+  phase: string;
+  mode: "quick" | "private";
+  code: string | null;
+  hostId: string;
+  startsIn: number | null;
+  players: LobbyPlayer[];
+}
+export interface ResultRow {
+  id: string;
+  username: string;
+  place: number;
+  time: number | null;
+  reward: number;
+  finished: boolean;
+}
+export interface ResultsInfo {
+  humans: number;
+  rows: ResultRow[];
+}
+interface SnapPlayer {
+  i: string;
+  x: number;
+  p: number;
+  s: number;
+  b: number;
+  f: number;
+  k: number;
+  u: number;
+}
+interface Snap {
+  ph: string;
+  cd: number;
+  t: number;
+  pl: SnapPlayer[];
+}
+
+interface RaceStore {
+  status: RaceStatus;
+  error: string | null;
+  notice: string | null;
+  myId: string | null;
+  lobby: LobbyInfo | null;
+  results: ResultsInfo | null;
+}
+
+export const useRace = create<RaceStore>(() => ({
+  status: "idle",
+  error: null,
+  notice: null,
+  myId: null,
+  lobby: null,
+  results: null,
+}));
+
+// Live race data changes every frame, so it lives outside React state
+export const live = {
+  ph: "lobby",
+  cd: 0,
+  elapsed: 0,
+  steer: 0,
+  sendAcc: 0,
+  mods: { speed: 1, steer: 1 },
+  snaps: [] as { t: number; pl: SnapPlayer[] }[],
+  me: { x: 0, vx: 0, p: 0, pTarget: 0, pSpeed: 0, pAt: 0, speed: 0, boost: false, finished: false, place: 0, bumpAt: -1e9, init: false },
+};
+
+function resetLive() {
+  live.ph = "lobby";
+  live.cd = 0;
+  live.elapsed = 0;
+  live.steer = 0;
+  live.sendAcc = 0;
+  live.snaps = [];
+  live.me = { x: 0, vx: 0, p: 0, pTarget: 0, pSpeed: 0, pAt: 0, speed: 0, boost: false, finished: false, place: 0, bumpAt: -1e9, init: false };
+}
+
+let client: Client | null = null;
+let room: Room | null = null;
+
+const getClient = () => (client ??= new Client(WS_URL));
+
+async function token() {
+  const u = auth.currentUser;
+  if (!u) throw new Error("unauthorized");
+  return u.getIdToken();
+}
+
+function describe(e: unknown): string {
+  const msg = (e as { message?: string })?.message ?? "";
+  if (msg.includes("unauthorized")) return "Sign in again to race.";
+  if (msg.includes("no-profile")) return "Finish creating your account first.";
+  if (msg.includes("race-started")) return "That race has already started.";
+  if (msg.includes("already-in-room")) return "You are already in that room.";
+  return "Could not reach the race server. Check your connection and try again.";
+}
+
+function fail(message: string) {
+  room = null;
+  useRace.setState({ status: "error", error: message });
+}
+
+function attach(r: Room) {
+  room = r;
+  resetLive();
+  useRace.setState({ status: "lobby", error: null, notice: null, myId: r.sessionId, lobby: null, results: null });
+
+  r.onMessage("lobby", (l: LobbyInfo) => {
+    const me = l.players.find((p) => p.id === r.sessionId);
+    if (me) {
+      const m = modsFor(getVehicle(me.vehicle));
+      live.mods = { speed: m.speed, steer: m.steer };
+    }
+    const status: RaceStatus = l.phase === "countdown" ? "countdown" : l.phase === "racing" ? "racing" : "lobby";
+    const cur = useRace.getState().status;
+    useRace.setState({ lobby: l, status: cur === "finished" ? cur : status });
+  });
+
+  r.onMessage("snap", (s: Snap) => onSnap(s));
+  r.onMessage("results", (res: ResultsInfo) => useRace.setState({ results: res, status: "finished" }));
+  r.onMessage("notice", (m: string) => useRace.setState({ notice: m }));
+
+  r.onLeave(() => {
+    const s = useRace.getState().status;
+    room = null;
+    if (s !== "idle" && s !== "finished" && s !== "error") {
+      useRace.setState({ status: "error", error: "You were disconnected from the race." });
+    }
+  });
+  r.onError(() => fail("The race connection had a problem."));
+}
+
+function onSnap(s: Snap) {
+  const now = performance.now();
+  live.ph = s.ph;
+  live.cd = s.cd;
+  live.elapsed = s.t;
+  live.snaps.push({ t: now, pl: s.pl });
+  if (live.snaps.length > 12) live.snaps.shift();
+
+  const mp = s.pl.find((q) => q.i === room?.sessionId);
+  if (mp) {
+    const m = live.me;
+    if (!m.init) {
+      m.init = true;
+      m.x = mp.x;
+      m.p = mp.p;
+    }
+    m.pTarget = mp.p;
+    m.pSpeed = mp.s;
+    m.pAt = now;
+    m.speed = mp.s;
+    m.boost = mp.b === 1;
+    m.finished = mp.f === 1;
+    m.place = mp.k;
+    if (mp.u === 1) m.bumpAt = now;
+    if (Math.abs(mp.x - m.x) > 2.5) {
+      m.x = mp.x; // the server moved us (for example it rejected a jump)
+      m.vx = 0;
+    }
+  }
+  const st = useRace.getState().status;
+  if (s.ph === "racing" && st !== "racing" && st !== "finished") useRace.setState({ status: "racing" });
+}
+
+// Runs every frame while the race view is open
+export function tickLive(dt: number) {
+  const m = live.me;
+  if ((live.ph === "racing" || live.ph === "countdown") && !m.finished) {
+    stepLateral(m, live.steer, m.p, dt, live.mods.steer);
+    live.sendAcc += dt;
+    if (live.sendAcc >= 0.05 && room) {
+      live.sendAcc = 0;
+      room.send("in", { x: Math.round(m.x * 100) / 100 });
+    }
+  }
+  // Progress comes from the server; extrapolate between updates so it stays smooth
+  const since = Math.min(0.5, (performance.now() - m.pAt) / 1000);
+  const want = m.pTarget + m.pSpeed * since;
+  m.p += (want - m.p) * (1 - Math.exp(-12 * dt));
+}
+
+// Other racers, drawn about 100 ms in the past so their movement is smooth
+export function sampleOthers(nowMs: number) {
+  const out: { id: string; x: number; p: number; boost: boolean; finished: boolean; place: number }[] = [];
+  const sn = live.snaps;
+  if (sn.length === 0) return out;
+  const rt = nowMs - 100;
+  let a = sn[0];
+  let b = sn[sn.length - 1];
+  for (let i = sn.length - 1; i >= 0; i--) {
+    if (sn[i].t <= rt) {
+      a = sn[i];
+      b = sn[i + 1] ?? sn[i];
+      break;
+    }
+  }
+  const span = b.t - a.t;
+  const k = span > 0 ? Math.min(1, Math.max(0, (rt - a.t) / span)) : 0;
+  const myId = room?.sessionId;
+  for (const pb of b.pl) {
+    if (pb.i === myId) continue;
+    const pa = a.pl.find((q) => q.i === pb.i) ?? pb;
+    out.push({
+      id: pb.i,
+      x: pa.x + (pb.x - pa.x) * k,
+      p: pa.p + (pb.p - pa.p) * k,
+      boost: pb.b === 1,
+      finished: pb.f === 1,
+      place: pb.k,
+    });
+  }
+  return out;
+}
+
+// ---------- joining ----------
+
+export async function quickMatch() {
+  useRace.setState({ status: "connecting", error: null, results: null, lobby: null });
+  try {
+    attach(await getClient().joinOrCreate("race", { mode: "quick", token: await token() }));
+  } catch (e) {
+    fail(describe(e));
+  }
+}
+
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function makeCode() {
+  const a = new Uint8Array(5);
+  crypto.getRandomValues(a);
+  return Array.from(a, (n) => ALPHABET[n % ALPHABET.length]).join("");
+}
+
+export async function createPrivate() {
+  useRace.setState({ status: "connecting", error: null, results: null, lobby: null });
+  try {
+    const tk = await token();
+    for (let i = 0; i < 4; i++) {
+      try {
+        attach(await getClient().create("race", { mode: "private", code: makeCode(), token: tk }));
+        return;
+      } catch (e) {
+        if (!String((e as { message?: string })?.message).includes("code-taken")) throw e;
+      }
+    }
+    fail("Could not make a room code. Try again.");
+  } catch (e) {
+    fail(describe(e));
+  }
+}
+
+export async function joinPrivate(code: string) {
+  useRace.setState({ status: "connecting", error: null, results: null, lobby: null });
+  try {
+    const res = await fetch(`${HTTP_URL}/room/${encodeURIComponent(code.trim().toUpperCase())}`);
+    if (res.status === 404) return fail("No room with that code.");
+    if (res.status === 409) return fail("That room is full or already racing.");
+    if (res.status === 429) return fail("Too many tries. Wait a minute.");
+    if (!res.ok) return fail("That code doesn't look right.");
+    const { roomId } = (await res.json()) as { roomId: string };
+    attach(await getClient().joinById(roomId, { token: await token() }));
+  } catch (e) {
+    fail(describe(e));
+  }
+}
+
+// ---------- in the lobby ----------
+
+export const setReady = (v: boolean) => room?.send("ready", v);
+export const chooseVehicle = (id: string) => room?.send("vehicle", id);
+export const startRace = () => room?.send("start");
+
+export function leaveRace() {
+  const r = room;
+  room = null;
+  useRace.setState({ status: "idle", error: null, notice: null, lobby: null, results: null, myId: null });
+  resetLive();
+  void r?.leave();
+}
+
+export function clearError() {
+  useRace.setState({ status: "idle", error: null });
+}
