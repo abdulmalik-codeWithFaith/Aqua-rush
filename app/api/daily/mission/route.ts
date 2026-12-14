@@ -3,7 +3,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, uidFromRequest } from "@/lib/firebaseAdmin";
 import { missionsForDay, utcDay } from "@/lib/missions";
 
-export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   const uid = await uidFromRequest(req);
