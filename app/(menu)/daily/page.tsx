@@ -43,13 +43,19 @@ export default function DailyPage() {
     );
   }, [uid]);
 
-  const today = utcDay();
-  const missions = missionsForDay(today);
-  const sameDay = daily?.day === today;
+   // Today's date is only read in the browser, after the page has loaded
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => {
+    setToday(utcDay());
+  }, []);
+
+  const missions = today ? missionsForDay(today) : [];
+  const sameDay = !!today && daily?.day === today;
 
   const streak = profile?.streak ?? 0;
-  const claimedToday = profile?.lastClaimDay === today;
-  const nextStreak = profile?.lastClaimDay === utcDay(-1) ? streak + 1 : 1;
+  const claimedToday = !!today && profile?.lastClaimDay === today;
+  const yesterday = today ? new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10) : null;
+  const nextStreak = profile?.lastClaimDay === yesterday ? streak + 1 : 1;
   const pos = ((claimedToday ? streak : nextStreak) - 1) % LOGIN_REWARDS.length;
 
   const doLogin = async () => {
@@ -95,7 +101,7 @@ export default function DailyPage() {
 
       {(status === "loading" || status === "needsUsername") && <p className="mt-8 text-sm text-white/50">Loading</p>}
 
-      {status === "ready" && profile && (
+      {status === "ready" && profile && today && (
         <>
           <h2 className="mt-8 text-xs font-semibold tracking-[0.3em] text-white/60">LOGIN REWARD</h2>
           <p className="mt-2 text-sm text-white/70">

@@ -1,11 +1,15 @@
 "use client";
-
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAccount } from "@/lib/accountStore";
 import { utcDay } from "@/lib/missions";
 
 export default function HomePage() {
   const { status, profile } = useAccount();
+    const [today, setToday] = useState<string | null>(null);
+  useEffect(() => {
+    setToday(utcDay());
+  }, []);
 
   return (
     <section className="flex min-h-[60dvh] flex-col justify-center pt-4">
@@ -36,7 +40,7 @@ export default function HomePage() {
         className="mt-3 flex h-12 w-full items-center justify-center gap-3 rounded-full border border-white/30 text-sm font-semibold tracking-[0.25em] transition active:scale-95"
       >
         DAILY
-        {status === "ready" && profile && profile.lastClaimDay !== utcDay() && (
+        {status === "ready" && profile && today && profile.lastClaimDay !== today && (
           <span className="rounded-full bg-[#f4c430] px-2 py-0.5 text-[10px] tracking-[0.15em] text-[#0b2f44]">
             READY
           </span>
