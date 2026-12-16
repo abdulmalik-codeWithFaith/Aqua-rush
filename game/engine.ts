@@ -141,6 +141,7 @@ export const state = {
   // ducking
   duck: 0, // 0 to 1, smoothed, used by the rider
   duckT: 0, // seconds of duck remaining
+  spinYaw: 0, // wobble added when a racer is spun out (used in races)
   // Save Me
   revives: 0,
   canRevive: false, // set from the account: only signed-in players have a wallet
@@ -201,6 +202,7 @@ export function resetEngine() {
   state.curveTarget = 0;
   state.curveLeft = 200;
   state.duck = 0;
+  state.spinYaw = 0;
   state.duckT = 0;
   state.revives = 0;
   state.saveLeft = 0;
@@ -211,6 +213,7 @@ export function resetEngine() {
   splashQueue.length = 0;
   creature.active = false;
   chase.active = false;
+
   for (const o of obstacles) o.active = false;
   for (const c of coins) c.active = false;
 }

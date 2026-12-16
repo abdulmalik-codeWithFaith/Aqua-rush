@@ -4,7 +4,9 @@ import { Client, Room } from "colyseus.js";
 import { create } from "zustand";
 import { auth } from "./firebase";
 import { getVehicle, modsFor } from "./vehicles";
-import { stepLateral } from "./raceSim";
+import { BOX_ROWS, ITEM_NAMES, stepLateral } from "./raceSim";
+import type { OtherBoat } from "./raceFrame";
+import { sfx } from "@/game/audio";
 
 const WS_URL = process.env.NEXT_PUBLIC_RACE_SERVER_URL ?? "ws://localhost:2567";
 const HTTP_URL = WS_URL.replace(/^ws/, "http");
@@ -47,12 +49,39 @@ interface SnapPlayer {
   f: number;
   k: number;
   u: number;
+  it: number;
+  sd: number;
+  sl: number;
+  sp: number;
+  tb: number;
+}
+interface SnapShot {
+  i: number;
+  k: number;
+  x: number;
+  p: number;
+  v: number;
+}
+interface SnapTrap {
+  i: number;
+  x: number;
+  p: number;
 }
 interface Snap {
   ph: string;
   cd: number;
   t: number;
   pl: SnapPlayer[];
+  sh?: SnapShot[];
+  tr?: SnapTrap[];
+}
+export interface RaceEvent {
+  t: string;
+  id?: string;
+  k?: string | number;
+  x?: number;
+  p?: number;
+  tg?: string;
 }
 
 interface RaceStore {
@@ -73,6 +102,31 @@ export const useRace = create<RaceStore>(() => ({
   results: null,
 }));
 
+function freshMe() {
+  return {
+    x: 0,
+    vx: 0,
+    p: 0,
+    pTarget: 0,
+    pSpeed: 0,
+    pAt: 0,
+    speed: 0,
+    cv: 0,
+    boost: false,
+    finished: false,
+    place: 0,
+    bumpAt: -1e9,
+    hitAt: -1e9,
+    init: false,
+    item: 0,
+    itemAt: -1e9,
+    shield: false,
+    slowed: false,
+    spun: false,
+    turbo: false,
+  };
+}
+
 // Live race data changes every frame, so it lives outside React state
 export const live = {
   ph: "lobby",
@@ -82,7 +136,12 @@ export const live = {
   sendAcc: 0,
   mods: { speed: 1, steer: 1 },
   snaps: [] as { t: number; pl: SnapPlayer[] }[],
-  me: { x: 0, vx: 0, p: 0, pTarget: 0, pSpeed: 0, pAt: 0, speed: 0, boost: false, finished: false, place: 0, bumpAt: -1e9, init: false },
+  shots: [] as (SnapShot & { at: number })[],
+  traps: [] as SnapTrap[],
+  events: [] as RaceEvent[],
+  takenRows: new Set<number>(),
+  toast: { text: "", at: -1e9 },
+  me: freshMe(),
 };
 
 function resetLive() {
@@ -92,13 +151,34 @@ function resetLive() {
   live.steer = 0;
   live.sendAcc = 0;
   live.snaps = [];
-  live.me = { x: 0, vx: 0, p: 0, pTarget: 0, pSpeed: 0, pAt: 0, speed: 0, boost: false, finished: false, place: 0, bumpAt: -1e9, init: false };
+  live.shots = [];
+  live.traps = [];
+  live.events = [];
+  live.takenRows = new Set();
+  live.toast = { text: "", at: -1e9 };
+  live.me = freshMe();
+}
+
+function toast(text: string) {
+  live.toast = { text, at: performance.now() };
 }
 
 let client: Client | null = null;
 let room: Room | null = null;
 
 const getClient = () => (client ??= new Client(WS_URL));
+
+// Tells "the server isn't there" apart from "the server said no"
+async function serverUp(): Promise<boolean> {
+  try {
+    const r = await fetch(`${HTTP_URL}/`, { cache: "no-store" });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+const DOWN = `Can't reach the race server at ${WS_URL}. Start it with "npm run dev" inside the server folder, or check NEXT_PUBLIC_RACE_SERVER_URL.`;
 
 async function token() {
   const u = auth.currentUser;
@@ -107,12 +187,13 @@ async function token() {
 }
 
 function describe(e: unknown): string {
+  console.error("[race]", e); // the real reason, visible in the browser console (F12)
   const msg = (e as { message?: string })?.message ?? "";
   if (msg.includes("unauthorized")) return "Sign in again to race.";
   if (msg.includes("no-profile")) return "Finish creating your account first.";
   if (msg.includes("race-started")) return "That race has already started.";
   if (msg.includes("already-in-room")) return "You are already in that room.";
-  return "Could not reach the race server. Check your connection and try again.";
+  return `The race server refused or dropped the connection${msg ? ` (${msg})` : ""}. Check the server window for an error.`;
 }
 
 function fail(message: string) {
@@ -137,6 +218,7 @@ function attach(r: Room) {
   });
 
   r.onMessage("snap", (s: Snap) => onSnap(s));
+  r.onMessage("ev", (e: RaceEvent) => onEvent(e));
   r.onMessage("results", (res: ResultsInfo) => useRace.setState({ results: res, status: "finished" }));
   r.onMessage("notice", (m: string) => useRace.setState({ notice: m }));
 
@@ -157,6 +239,8 @@ function onSnap(s: Snap) {
   live.elapsed = s.t;
   live.snaps.push({ t: now, pl: s.pl });
   if (live.snaps.length > 12) live.snaps.shift();
+  live.shots = (s.sh ?? []).map((q) => ({ ...q, at: now }));
+  live.traps = s.tr ?? [];
 
   const mp = s.pl.find((q) => q.i === room?.sessionId);
   if (mp) {
@@ -173,36 +257,108 @@ function onSnap(s: Snap) {
     m.boost = mp.b === 1;
     m.finished = mp.f === 1;
     m.place = mp.k;
+    m.shield = mp.sd === 1;
+    m.slowed = mp.sl === 1;
+    m.turbo = mp.tb === 1;
+    m.spun = mp.sp === 1;
     if (mp.u === 1) m.bumpAt = now;
-    if (Math.abs(mp.x - m.x) > 2.5) {
-      m.x = mp.x; // the server moved us (for example it rejected a jump)
+    if (m.spun || Math.abs(mp.x - m.x) > 2.5) {
+      m.x = mp.x; // the server is moving us (spun out, or it rejected a jump)
       m.vx = 0;
+    }
+    // A new item: remember which row of boxes it came from so they disappear
+    if (mp.it !== m.item) {
+      if (mp.it !== 0) {
+        m.itemAt = now;
+        const row = BOX_ROWS.findIndex((rp) => Math.abs(rp - mp.p) < 8);
+        if (row >= 0) live.takenRows.add(row);
+        toast(`GOT ${(ITEM_NAMES[mp.it] ?? "ITEM").toUpperCase()}`);
+        sfx("coin");
+      }
+      m.item = mp.it;
     }
   }
   const st = useRace.getState().status;
   if (s.ph === "racing" && st !== "racing" && st !== "finished") useRace.setState({ status: "racing" });
 }
 
+function onEvent(e: RaceEvent) {
+  const me = room?.sessionId;
+  live.events.push(e);
+  if (live.events.length > 24) live.events.shift();
+  const mine = e.id === me;
+  switch (e.t) {
+    case "fire":
+      if (e.tg === me) {
+        toast("ROCKET INCOMING");
+        sfx("alarm");
+      } else sfx("fire");
+      break;
+    case "hit":
+      sfx("smash");
+      if (mine) {
+        live.me.hitAt = performance.now();
+        toast(
+          e.k === "rocket" ? "HIT BY A ROCKET"
+          : e.k === "arrow" ? "HIT BY AN ARROW"
+          : e.k === "trap" ? "WATER TRAP"
+          : "THUNDER STRUCK"
+        );
+      }
+      break;
+    case "block":
+      sfx("near");
+      if (mine) toast("SHIELD BLOCKED IT");
+      break;
+    case "zap":
+      sfx("zap");
+      break;
+    case "shield":
+      if (mine) {
+        toast("SHIELD UP");
+        sfx("near");
+      }
+      break;
+    case "turbo":
+      if (mine) {
+        toast("TURBO");
+        sfx("power");
+      }
+      break;
+    case "trap":
+      if (mine) toast("TRAP SET");
+      break;
+  }
+}
+
 // Runs every frame while the race view is open
 export function tickLive(dt: number) {
   const m = live.me;
   if ((live.ph === "racing" || live.ph === "countdown") && !m.finished) {
-    stepLateral(m, live.steer, m.p, dt, live.mods.steer);
+    // Spun out: you cannot steer and the server moves the boat
+    if (!m.spun) stepLateral(m, live.steer, m.p, dt, live.mods.steer);
     live.sendAcc += dt;
-    if (live.sendAcc >= 0.05 && room) {
+    if (live.sendAcc >= 0.05 && room && !m.spun) {
       live.sendAcc = 0;
       room.send("in", { x: Math.round(m.x * 100) / 100 });
     }
   }
-  // Progress comes from the server; extrapolate between updates so it stays smooth
-  const since = Math.min(0.5, (performance.now() - m.pAt) / 1000);
-  const want = m.pTarget + m.pSpeed * since;
-  m.p += (want - m.p) * (1 - Math.exp(-12 * dt));
+  if (m.finished) {
+    // Past the line: coast to a stop
+    m.cv *= Math.exp(-1.2 * dt);
+    m.p += m.cv * dt;
+  } else {
+    // Progress comes from the server; extrapolate between updates so it stays smooth
+    m.cv = m.speed;
+    const since = Math.min(0.5, (performance.now() - m.pAt) / 1000);
+    const want = m.pTarget + m.pSpeed * since;
+    m.p += (want - m.p) * (1 - Math.exp(-12 * dt));
+  }
 }
 
 // Other racers, drawn about 100 ms in the past so their movement is smooth
-export function sampleOthers(nowMs: number) {
-  const out: { id: string; x: number; p: number; boost: boolean; finished: boolean; place: number }[] = [];
+export function sampleOthers(nowMs: number): OtherBoat[] {
+  const out: OtherBoat[] = [];
   const sn = live.snaps;
   if (sn.length === 0) return out;
   const rt = nowMs - 100;
@@ -228,6 +384,10 @@ export function sampleOthers(nowMs: number) {
       boost: pb.b === 1,
       finished: pb.f === 1,
       place: pb.k,
+      shield: pb.sd === 1,
+      slowed: pb.sl === 1,
+      spun: pb.sp === 1,
+      turbo: pb.tb === 1,
     });
   }
   return out;
@@ -238,6 +398,7 @@ export function sampleOthers(nowMs: number) {
 export async function quickMatch() {
   useRace.setState({ status: "connecting", error: null, results: null, lobby: null });
   try {
+    if (!(await serverUp())) return fail(DOWN);
     attach(await getClient().joinOrCreate("race", { mode: "quick", token: await token() }));
   } catch (e) {
     fail(describe(e));
@@ -254,6 +415,7 @@ function makeCode() {
 export async function createPrivate() {
   useRace.setState({ status: "connecting", error: null, results: null, lobby: null });
   try {
+    if (!(await serverUp())) return fail(DOWN);
     const tk = await token();
     for (let i = 0; i < 4; i++) {
       try {
@@ -272,6 +434,7 @@ export async function createPrivate() {
 export async function joinPrivate(code: string) {
   useRace.setState({ status: "connecting", error: null, results: null, lobby: null });
   try {
+    if (!(await serverUp())) return fail(DOWN);
     const res = await fetch(`${HTTP_URL}/room/${encodeURIComponent(code.trim().toUpperCase())}`);
     if (res.status === 404) return fail("No room with that code.");
     if (res.status === 409) return fail("That room is full or already racing.");
@@ -284,11 +447,16 @@ export async function joinPrivate(code: string) {
   }
 }
 
-// ---------- in the lobby ----------
+// ---------- in the lobby and the race ----------
 
 export const setReady = (v: boolean) => room?.send("ready", v);
 export const chooseVehicle = (id: string) => room?.send("vehicle", id);
 export const startRace = () => room?.send("start");
+
+// Uses the held item. The server decides what happens.
+export function fireItem() {
+  if (live.me.item !== 0 && !live.me.finished) room?.send("use");
+}
 
 export function leaveRace() {
   const r = room;

@@ -37,15 +37,27 @@ function solveLeg(hy: number, hz: number, fy: number, fz: number) {
   ik[0] = t1;
   ik[1] = t2 - t1;
 }
+// What the rider reacts to. By default it is the game's own state; opponents pass their own.
+export interface RiderSrc {
+  speed: number;
+  vx: number;
+  y: number;
+  vy: number;
+  dip: number;
+  duck: number;
+}
+
 
 export default function Rider({
   stance = "stand",
   position = [0, 0, 0],
   scale = 1,
+  src,
 }: {
   stance?: "stand" | "sit";
   position?: [number, number, number];
   scale?: number;
+  src?: RiderSrc;
 }) {
   const body = useRef<THREE.Group>(null);
   const pelvis = useRef<THREE.Group>(null);
@@ -67,15 +79,15 @@ export default function Rider({
     const dt = Math.min(rawDt, 0.05);
     const t = clock.elapsedTime;
     const sit = stance === "sit";
-    const crashed = state.phase === "over";
-    
+    const s: RiderSrc = src ?? state;
+    const crashed = !src && (state.phase === "over" || state.phase === "saveme");
 
-    const speedN = clamp((state.speed - 18) / 37, 0, 1);
-    const lat = clamp(state.vx / 11, -1, 1);
-    const air = state.y > 0.05;
-    const rising = air && state.vy > 0.5;
-    const landing = clamp(state.dip / 0.3, 0, 1);
-    const duck = state.duck;
+    const speedN = clamp((s.speed - 18) / 37, 0, 1);
+    const lat = clamp(s.vx / 11, -1, 1);
+    const air = s.y > 0.05;
+    const rising = air && s.vy > 0.5;
+    const landing = clamp(s.dip / 0.3, 0, 1);
+    const duck = s.duck;
 
     // Target pose
     let crouch = 0.2 + speedN * 0.12 + landing * 0.55 + duck * 0.75;

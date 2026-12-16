@@ -12,10 +12,10 @@ import { useModel } from "@/game/models";
 const SPACING = 12;
 const PER_SIDE = 18;
 const RANGE = SPACING * PER_SIDE;
-const EDGE_X = TRACK_HALF + 1.0;
 const dummy = new THREE.Object3D();
 
-export default function EdgeMarkers() {
+export default function EdgeMarkers({ half = TRACK_HALF }: { half?: number }) {
+  const edgeX = half + 1.0;
   const model = useModel("buoy");
   const meshes = useRef<(THREE.InstancedMesh | null)[]>([]);
 
@@ -26,7 +26,7 @@ export default function EdgeMarkers() {
       for (let i = 0; i < PER_SIDE; i++) {
         // Markers slide toward the player and wrap around at the near end
         const z = DESPAWN_Z - RANGE + ((i * SPACING + state.distance) % RANGE);
-        dummy.position.set(side * EDGE_X, -0.05 + Math.sin(t * 1.8 + i * 1.7 + side) * 0.06, z);
+        dummy.position.set(side * edgeX, -0.05 + Math.sin(t * 1.8 + i * 1.7 + side) * 0.06, z);
         dummy.rotation.set(0, 0, Math.sin(t * 1.4 + i) * 0.06);
         dummy.scale.setScalar(model ? 0.9 : 1);
         dummy.updateMatrix();

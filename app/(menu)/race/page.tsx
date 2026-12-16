@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAccount } from "@/lib/accountStore";
 import { clearError, createPrivate, joinPrivate, quickMatch, useRace } from "@/lib/race";
 import LobbyView from "@/components/race/LobbyView";
-import LiveView from "@/components/race/LiveView";
+import RaceView from "@/components/race/RaceView";
 import ResultsView from "@/components/race/ResultsView";
 
 const primary =
@@ -34,7 +34,7 @@ export default function RacePage() {
   if (account !== "ready") return <p className="pt-8 text-sm text-white/50">Loading</p>;
 
   if (status === "lobby") return <LobbyView />;
-  if (status === "countdown" || status === "racing") return <LiveView />;
+  if (status === "countdown" || status === "racing") return <RaceView />;
   if (status === "finished") return <ResultsView />;
   if (status === "connecting") return <p className="pt-8 text-sm text-white/60">Connecting to the race server</p>;
 

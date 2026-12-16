@@ -13,10 +13,10 @@ import Rider from "./Rider";
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
-export default function PlayerVehicle() {
+export default function PlayerVehicle({ vehicleId }: { vehicleId?: string }) {
   const ref = useRef<THREE.Group>(null);
   const selected = useAccount((s) => s.profile?.selectedVehicle);
-  const vehicle = getVehicle(selected);
+    const vehicle = getVehicle(vehicleId ?? selected);
   const model = useModel(vehicle.id as ModelKey);
 
   useFrame(() => {
@@ -31,7 +31,7 @@ export default function PlayerVehicle() {
 
     g.position.x = state.x;
     g.position.y = vehicle.baseY + w.h * 0.9 * ride + state.y - state.dip - (crashed ? 0.1 : 0);
-    g.rotation.y = crashed ? 0 : -state.vx * 0.03; // nose points into the turn
+    g.rotation.y = (crashed ? 0 : -state.vx * 0.03) + state.spinYaw; // nose points into the turn
     g.rotation.z = -state.tilt + (crashed ? 0.25 : 0) + Math.atan(w.gx) * 0.8 * ride;
     // Nose up when rising, down when falling, down on the back of a swell, and down as it sinks in
     g.rotation.x =

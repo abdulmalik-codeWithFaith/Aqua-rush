@@ -5,7 +5,7 @@ import type { Phase } from "./engine";
 const KEY = "aquarush.muted";
 export type Sfx =
   | "coin" | "jump" | "splash" | "crash" | "near"
-  | "power" | "smash" | "powerend" | "tick" | "go" | "duck" | "alarm";
+  | "power" | "smash" | "powerend" | "tick" | "go" | "duck" | "alarm" | "fire" | "zap";
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
@@ -200,6 +200,15 @@ export function sfx(name: Sfx) {
     case "alarm":
       tone(ctx, master, 740, 520, 0.18, "square", 0.1);
       tone(ctx, master, 740, 520, 0.18, "square", 0.1, 0.22);
+      break;
+
+    case "fire":
+      burst(ctx, master, 0.25, 1800, "bandpass", 0.12);
+      tone(ctx, master, 300, 900, 0.2, "sawtooth", 0.1);
+      break;
+    case "zap":
+      burst(ctx, master, 0.3, 3000, "highpass", 0.22);
+      tone(ctx, master, 1200, 200, 0.25, "square", 0.1);
       break;
   }
 }
