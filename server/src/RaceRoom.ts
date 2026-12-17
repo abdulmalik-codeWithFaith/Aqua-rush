@@ -167,7 +167,7 @@ export class RaceRoom extends Room {
       this.useItem(p);
     });
 
-    this.setSimulationInterval((ms) => this.tick(ms / 1000), 50);
+    this.setSimulationInterval((ms) => this.tick(Math.min(ms, 100) / 1000), 50);
   }
 
   async onAuth(_client: Client, options: { token?: string }) {
@@ -528,6 +528,7 @@ export class RaceRoom extends Room {
     const racers = [...this.players.values()].filter((p) => p.started);
     this.broadcast("snap", {
       ph: this.phase,
+      st: now,
       cd: this.phase === "countdown" ? Math.max(0, (this.countdownEnd - now) / 1000) : 0,
       t: this.phase === "racing" ? (now - this.raceStart) / 1000 : 0,
       pl: racers.map((p) => ({

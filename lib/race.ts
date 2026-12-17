@@ -68,6 +68,7 @@ interface SnapTrap {
   p: number;
 }
 interface Snap {
+  st: number;
   ph: string;
   cd: number;
   t: number;
@@ -126,7 +127,10 @@ function freshMe() {
     turbo: false,
   };
 }
-
+// Measures how late updates arrive, so remote boats can be drawn smoothly
+function freshNet() {
+  return { lastAt: 0, gap: 0, off: 0, offInit: false, jitter: 0, delay: 150, hist: [] as number[] };
+} 
 // Live race data changes every frame, so it lives outside React state
 export const live = {
   ph: "lobby",
@@ -135,7 +139,8 @@ export const live = {
   steer: 0,
   sendAcc: 0,
   mods: { speed: 1, steer: 1 },
-  snaps: [] as { t: number; pl: SnapPlayer[] }[],
+  snaps: [] as { t: number; st: number; pl: SnapPlayer[] }[],
+  net: freshNet(),
   shots: [] as (SnapShot & { at: number })[],
   traps: [] as SnapTrap[],
   events: [] as RaceEvent[],
@@ -151,6 +156,7 @@ function resetLive() {
   live.steer = 0;
   live.sendAcc = 0;
   live.snaps = [];
+  live.net = freshNet();
   live.shots = [];
   live.traps = [];
   live.events = [];
@@ -237,8 +243,22 @@ function onSnap(s: Snap) {
   live.ph = s.ph;
   live.cd = s.cd;
   live.elapsed = s.t;
-  live.snaps.push({ t: now, pl: s.pl });
-  if (live.snaps.length > 12) live.snaps.shift();
+    // Clock sync: the fastest delivery seen recently tells us the server's clock relative to ours,
+  // and the spread of the rest is the jitter. Boats are drawn a little behind, by that jitter.
+  const net = live.net;
+  const st = typeof s.st === "number" ? s.st : Date.now();
+  net.gap = net.lastAt ? now - net.lastAt : 0;
+  net.lastAt = now;
+  const sample = st - now;
+  net.hist.push(sample);
+  if (net.hist.length > 40) net.hist.shift();
+  const best = Math.min(...net.hist);
+  net.off = net.offInit ? net.off + (best - net.off) * 0.1 : best;
+  net.offInit = true;
+  net.jitter += (Math.abs(sample - best) - net.jitter) * 0.1;
+  net.delay = Math.min(350, Math.max(120, 100 + net.jitter * 3));
+  live.snaps.push({ t: now, st, pl: s.pl });
+  if (live.snaps.length > 30) live.snaps.shift();
   live.shots = (s.sh ?? []).map((q) => ({ ...q, at: now }));
   live.traps = s.tr ?? [];
 
@@ -350,29 +370,41 @@ export function tickLive(dt: number) {
   } else {
     // Progress comes from the server; extrapolate between updates so it stays smooth
     m.cv = m.speed;
-    const since = Math.min(0.5, (performance.now() - m.pAt) / 1000);
+    const since = Math.min(0.8, (performance.now() - m.pAt) / 1000);
     const want = m.pTarget + m.pSpeed * since;
     m.p += (want - m.p) * (1 - Math.exp(-12 * dt));
   }
 }
 
 // Other racers, drawn about 100 ms in the past so their movement is smooth
+// Other racers. Drawn slightly in the past, by server time, so late or bunched-up updates
+// do not make them stutter. If updates stop, they are predicted forward instead of freezing.
 export function sampleOthers(nowMs: number): OtherBoat[] {
   const out: OtherBoat[] = [];
   const sn = live.snaps;
   if (sn.length === 0) return out;
-  const rt = nowMs - 100;
+  const net = live.net;
+  const rt = nowMs + net.off - net.delay; // the server time being drawn
+  const last = sn[sn.length - 1];
+
   let a = sn[0];
-  let b = sn[sn.length - 1];
-  for (let i = sn.length - 1; i >= 0; i--) {
-    if (sn[i].t <= rt) {
-      a = sn[i];
-      b = sn[i + 1] ?? sn[i];
-      break;
+  let b = sn[0];
+  let ahead = 0; // seconds past the newest update (we are predicting)
+  if (rt >= last.st) {
+    a = b = last;
+    ahead = Math.min(0.8, (rt - last.st) / 1000);
+  } else {
+    for (let i = sn.length - 1; i >= 0; i--) {
+      if (sn[i].st <= rt) {
+        a = sn[i];
+        b = sn[i + 1] ?? sn[i];
+        break;
+      }
     }
   }
-  const span = b.t - a.t;
-  const k = span > 0 ? Math.min(1, Math.max(0, (rt - a.t) / span)) : 0;
+  const span = b.st - a.st;
+  const k = span > 0 ? Math.min(1, Math.max(0, (rt - a.st) / span)) : 0;
+
   const myId = room?.sessionId;
   for (const pb of b.pl) {
     if (pb.i === myId) continue;
@@ -380,7 +412,7 @@ export function sampleOthers(nowMs: number): OtherBoat[] {
     out.push({
       id: pb.i,
       x: pa.x + (pb.x - pa.x) * k,
-      p: pa.p + (pb.p - pa.p) * k,
+      p: pa.p + (pb.p - pa.p) * k + pb.s * ahead,
       boost: pb.b === 1,
       finished: pb.f === 1,
       place: pb.k,

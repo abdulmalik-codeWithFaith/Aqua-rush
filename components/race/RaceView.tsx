@@ -2,15 +2,30 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ChevronsLeft, ChevronsRight, X } from "lucide-react";
-import { leaveRace, live, useRace } from "@/lib/race";
+import {
+  ChevronsLeft,
+  ChevronsRight,
+  Droplets,
+  Flame,
+  Package,
+  Rocket,
+  Shield,
+  Wind,
+  X,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { fireItem, leaveRace, live, useRace } from "@/lib/race";
 import { OPP_COLORS, frame } from "@/lib/raceFrame";
-import { TRACK_LENGTH, curveAt } from "@/lib/raceSim";
+import { ITEM_NAMES, TRACK_LENGTH, curveAt } from "@/lib/raceSim";
 
 const RaceCanvas = dynamic(() => import("./RaceCanvas"), {
   ssr: false,
   loading: () => <div className="absolute inset-0 bg-[#0b2f44]" />,
 });
+
+// Item ids 1 to 6: rocket, arrow, thunder, shield, trap, turbo
+const ICONS: Record<number, LucideIcon> = { 1: Rocket, 2: Flame, 3: Zap, 4: Shield, 5: Droplets, 6: Wind };
 
 function fmtTime(t: number) {
   const m = Math.floor(t / 60);
@@ -31,7 +46,11 @@ export default function RaceView() {
       if (e.repeat) return;
       if (e.code === "KeyA" || e.code === "ArrowLeft") held.current.l = true;
       else if (e.code === "KeyD" || e.code === "ArrowRight") held.current.r = true;
-      else return;
+      else if (e.code === "KeyE" || e.code === "Space" || e.code === "ArrowUp") {
+        e.preventDefault();
+        fireItem();
+        return;
+      } else return;
       e.preventDefault();
       apply();
     };
@@ -57,6 +76,9 @@ export default function RaceView() {
     live.steer = (held.current.r ? 1 : 0) - (held.current.l ? 1 : 0);
   };
 
+  const now = performance.now();
+    const sinceSnap = live.net.lastAt ? now - live.net.lastAt : 0;
+  const net = sinceSnap > 800 ? "bad" : sinceSnap > 300 || live.net.jitter > 60 ? "warn" : "good";
   const m = live.me;
   const speed = m.finished ? m.cv : m.speed;
   const others = lobby?.players.filter((p) => p.id !== myId) ?? [];
@@ -73,6 +95,18 @@ export default function RaceView() {
   const bend = curveAt(m.p + 80);
   const counting = live.ph === "countdown";
   const go = live.ph === "racing" && live.elapsed < 1;
+
+  // Item button: spins through the icons for a moment when you pick one up
+  const rolling = now - m.itemAt < 700;
+  const ItemIcon = m.item === 0 ? Package : rolling ? ICONS[1 + (Math.floor(now / 90) % 6)] : ICONS[m.item];
+  const itemName = m.item !== 0 && !rolling ? ITEM_NAMES[m.item] : "";
+  const toastOn = now - live.toast.at < 1800;
+
+  const chips: string[] = [];
+  if (m.shield) chips.push("SHIELD");
+  if (m.turbo) chips.push("TURBO");
+  if (m.slowed) chips.push("SLOWED");
+  if (m.spun) chips.push("SPUN OUT");
 
   return (
     <div className="fixed inset-0 z-50 touch-none select-none overflow-hidden bg-[#0b2f44] text-white [text-shadow:0_2px_12px_rgba(6,32,46,0.55)]">
@@ -105,12 +139,18 @@ export default function RaceView() {
         <div className="text-right">
           <p className="text-2xl font-semibold tabular-nums">{Math.round(speed * 3.6)} km/h</p>
           <p className="text-sm tabular-nums text-white/70">{fmtTime(live.elapsed)}</p>
+                    <p className="mt-1 flex items-center justify-end gap-1.5 text-[10px] tracking-[0.2em] text-white/60">
+            <span
+              className={`h-2 w-2 rounded-full ${net === "good" ? "bg-[#9ee6b0]" : net === "warn" ? "bg-[#f4c430]" : "bg-[#ff6b5b]"}`}
+            />
+            {net === "bad" ? "CONNECTION LOST" : net === "warn" ? "UNSTABLE" : "CONNECTED"}
+          </p>
         </div>
       </div>
 
       <button
         onClick={leaveRace}
-        className="absolute bottom-40 left-4 flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] tracking-[0.2em] text-white/70 transition active:scale-95"
+        className="absolute left-4 flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] tracking-[0.2em] text-white/70 transition active:scale-95"
         style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 150px)" }}
       >
         <X size={14} />
@@ -118,9 +158,7 @@ export default function RaceView() {
       </button>
 
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        {counting && (
-          <p className="text-9xl font-semibold tabular-nums">{Math.max(1, Math.ceil(live.cd))}</p>
-        )}
+        {counting && <p className="text-9xl font-semibold tabular-nums">{Math.max(1, Math.ceil(live.cd))}</p>}
         {go && <p className="text-8xl font-semibold tracking-[0.1em]">GO</p>}
         {m.finished && (
           <div className="rounded-2xl bg-[#06202e]/70 px-8 py-6 text-center">
@@ -132,7 +170,7 @@ export default function RaceView() {
       </div>
 
       {!counting && !m.finished && Math.abs(bend) > 0.0003 && (
-        <div className="pointer-events-none absolute inset-x-0 top-1/4 flex items-center justify-center gap-2 text-xs font-semibold tracking-[0.3em]">
+        <div className="pointer-events-none absolute inset-x-0 top-[22%] flex items-center justify-center gap-2 text-xs font-semibold tracking-[0.3em]">
           {bend > 0 ? (
             <>
               BEND RIGHT <ChevronsRight size={18} />
@@ -142,6 +180,27 @@ export default function RaceView() {
               <ChevronsLeft size={18} /> BEND LEFT
             </>
           )}
+        </div>
+      )}
+
+      {toastOn && (
+        <div className="pointer-events-none absolute inset-x-0 top-[34%] text-center text-sm font-semibold tracking-[0.3em]">
+          {live.toast.text}
+        </div>
+      )}
+
+      {chips.length > 0 && (
+        <div className="pointer-events-none absolute inset-x-0 top-24 flex justify-center gap-2">
+          {chips.map((c) => (
+            <span
+              key={c}
+              className={`rounded-full px-3 py-1 text-[10px] font-semibold tracking-[0.25em] ${
+                c === "SHIELD" || c === "TURBO" ? "bg-[#7fe3ff]/80 text-[#06202e]" : "bg-[#ff6b5b]/85 text-white"
+              }`}
+            >
+              {c}
+            </span>
+          ))}
         </div>
       )}
 
@@ -162,6 +221,24 @@ export default function RaceView() {
             {side === "l" ? <ChevronsLeft size={36} /> : <ChevronsRight size={36} />}
           </button>
         ))}
+      </div>
+
+      {/* Item button, centred above the steering buttons. E or Space on a keyboard. */}
+      <div
+        className="absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-1"
+        style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 128px)" }}
+      >
+        <button
+          aria-label={itemName ? `Use ${itemName}` : "No item"}
+          onPointerDown={fireItem}
+          disabled={m.item === 0 || rolling}
+          className={`flex h-20 w-20 items-center justify-center rounded-full border-2 transition active:scale-90 ${
+            m.item === 0 ? "border-white/25 bg-white/5 text-white/40" : "border-white bg-[#0b2f44]/80 text-white"
+          }`}
+        >
+          <ItemIcon size={34} />
+        </button>
+        <span className="h-3 text-[10px] font-semibold tracking-[0.2em] text-white/80">{itemName.toUpperCase()}</span>
       </div>
     </div>
   );
