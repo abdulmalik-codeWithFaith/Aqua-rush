@@ -298,8 +298,8 @@ function onSnap(s: Snap) {
       m.item = mp.it;
     }
   }
-  const st = useRace.getState().status;
-  if (s.ph === "racing" && st !== "racing" && st !== "finished") useRace.setState({ status: "racing" });
+  // const st = useRace.getState().status;
+  // if (s.ph === "racing" && st !== "racing" && st !== "finished") useRace.setState({ status: "racing" });
 }
 
 function onEvent(e: RaceEvent) {
