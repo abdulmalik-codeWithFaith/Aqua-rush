@@ -1,17 +1,46 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Coins } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Coins, X } from "lucide-react";
 import TabBar from "./TabBar";
 import { useAccount } from "@/lib/accountStore";
+import { startSocial, useSocial } from "@/lib/socialStore";
+import { joinPrivate, useRace } from "@/lib/race";
+import { dismissInvite } from "@/lib/social";
 
 export default function MenuShell({ children }: { children: ReactNode }) {
-  const { status, profile, init } = useAccount();
+  const router = useRouter();
+  const { status, profile, user, init } = useAccount();
+  const invites = useSocial((s) => s.invites);
+  const raceStatus = useRace((s) => s.status);
+  const [now, setNow] = useState(0);
 
   useEffect(() => {
     init();
   }, [init]);
+
+  useEffect(() => {
+    startSocial(status === "ready" ? (user?.uid ?? null) : null);
+  }, [status, user?.uid]);
+
+  // The clock is only read in the browser, so invites can expire without breaking the build
+  useEffect(() => {
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const free = raceStatus === "idle" || raceStatus === "error";
+  const invite = now > 0 && free ? invites.find((i) => i.expiresAt > now) : undefined;
+
+  const join = async () => {
+    if (!invite) return;
+    void dismissInvite(invite.uid);
+    await joinPrivate(invite.code);
+    router.push("/race");
+  };
 
   return (
     <div className="min-h-[100dvh] bg-[#0b2f44] text-white">
@@ -34,6 +63,27 @@ export default function MenuShell({ children }: { children: ReactNode }) {
           </Link>
         ) : null}
       </header>
+
+      {invite && (
+        <div className="mx-auto mb-2 flex max-w-md items-center justify-between gap-3 px-5">
+          <div className="flex w-full items-center justify-between gap-3 rounded-xl bg-white/10 px-4 py-3 text-sm">
+            <span className="min-w-0 truncate">
+              <span className="font-semibold">{invite.username}</span> invited you to race
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <button
+                onClick={() => void join()}
+                className="rounded-full bg-white px-4 py-1.5 text-[11px] font-semibold tracking-[0.2em] text-[#0b2f44] transition active:scale-95"
+              >
+                JOIN
+              </button>
+              <button aria-label="Dismiss invite" onClick={() => void dismissInvite(invite.uid)} className="p-1 text-white/60">
+                <X size={16} />
+              </button>
+            </span>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto w-full max-w-md px-5 pb-28">{children}</main>
       <TabBar />

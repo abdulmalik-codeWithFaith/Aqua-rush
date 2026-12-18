@@ -3,9 +3,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAccount } from "@/lib/accountStore";
 import { utcDay } from "@/lib/missions";
+import { useSocial } from "@/lib/socialStore";
 
 export default function HomePage() {
   const { status, profile } = useAccount();
+    const requestCount = useSocial((s) => s.requests.length);
     const [today, setToday] = useState<string | null>(null);
   useEffect(() => {
     setToday(utcDay());
@@ -43,6 +45,17 @@ export default function HomePage() {
         {status === "ready" && profile && today && profile.lastClaimDay !== today && (
           <span className="rounded-full bg-[#f4c430] px-2 py-0.5 text-[10px] tracking-[0.15em] text-[#0b2f44]">
             READY
+          </span>
+        )}
+      </Link>
+            <Link
+        href="/friends"
+        className="mt-3 flex h-12 w-full items-center justify-center gap-3 rounded-full border border-white/30 text-sm font-semibold tracking-[0.25em] transition active:scale-95"
+      >
+        FRIENDS
+        {requestCount > 0 && (
+          <span className="rounded-full bg-[#f4c430] px-2 py-0.5 text-[10px] tracking-[0.15em] text-[#0b2f44]">
+            {requestCount} NEW
           </span>
         )}
       </Link>

@@ -37,7 +37,11 @@ export default function WalletPage() {
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<Entry[]>([]);
   const keyRef = useRef<string | null>(null);
-
+    // Coming from a player's profile (/wallet?to=name): fill in the username
+  useEffect(() => {
+    const to = new URLSearchParams(window.location.search).get("to");
+    if (to && /^[A-Za-z0-9_]{3,16}$/.test(to)) setTo(to);
+  }, []);
   // Live transaction history
   useEffect(() => {
     if (!uid) return;

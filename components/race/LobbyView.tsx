@@ -5,6 +5,8 @@ import { Check, Copy } from "lucide-react";
 import { useAccount } from "@/lib/accountStore";
 import { VEHICLES, getVehicle } from "@/lib/vehicles";
 import { chooseVehicle, leaveRace, setReady, startRace, useRace } from "@/lib/race";
+import { useSocial } from "@/lib/socialStore";
+import { inviteFriend } from "@/lib/social";
 
 const primary =
   "h-12 w-full rounded-full bg-white text-sm font-semibold tracking-[0.2em] text-[#0b2f44] transition active:scale-95 disabled:opacity-50";
@@ -17,7 +19,25 @@ export default function LobbyView() {
   const notice = useRace((s) => s.notice);
   const profile = useAccount((s) => s.profile);
   const [copied, setCopied] = useState(false);
+    const friends = useSocial((s) => s.friends);
+  const [invited, setInvited] = useState<Record<string, string>>({});
+  const [inviteErr, setInviteErr] = useState<string | null>(null);
 
+  const invite = async (uid: string) => {
+    if (!lobby?.code) return;
+    setInviteErr(null);
+    setInvited((v) => ({ ...v, [uid]: "sending" }));
+    const r = await inviteFriend(uid, lobby.code);
+    if (r.ok) setInvited((v) => ({ ...v, [uid]: "sent" }));
+    else {
+      setInvited((v) => {
+        const n = { ...v };
+        delete n[uid];
+        return n;
+      });
+      setInviteErr(r.message);
+    }
+  };
   if (!lobby) return <p className="mt-8 text-sm text-white/50">Joining</p>;
 
   const me = lobby.players.find((p) => p.id === myId);
@@ -76,7 +96,28 @@ export default function LobbyView() {
           </li>
         ))}
       </ul>
-
+            {lobby.mode === "private" && friends.length > 0 && (
+        <>
+          <h2 className="mt-8 text-xs font-semibold tracking-[0.3em] text-white/60">INVITE FRIENDS</h2>
+          <ul className="mt-2 divide-y divide-white/10">
+            {friends
+              .filter((f) => !lobby.players.some((p) => p.username === f.username))
+              .map((f) => (
+                <li key={f.uid} className="flex items-center justify-between py-3">
+                  <span className="text-sm">{f.username}</span>
+                  <button
+                    onClick={() => void invite(f.uid)}
+                    disabled={!!invited[f.uid]}
+                    className="rounded-full border border-white/30 px-4 py-1.5 text-[11px] font-semibold tracking-[0.2em] transition active:scale-95 disabled:opacity-50"
+                  >
+                    {invited[f.uid] === "sent" ? "INVITED" : invited[f.uid] === "sending" ? "..." : "INVITE"}
+                  </button>
+                </li>
+              ))}
+          </ul>
+          {inviteErr && <p className="mt-2 text-xs text-[#ff9a8d]">{inviteErr}</p>}
+        </>
+      )}
       <h2 className="mt-8 text-xs font-semibold tracking-[0.3em] text-white/60">YOUR VEHICLE</h2>
       <div className="mt-3 flex flex-wrap gap-2">
         {owned.map((v) => (
