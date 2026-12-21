@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, uidFromRequest } from "@/lib/firebaseAdmin";
 import { missionsForDay, utcDay } from "@/lib/missions";
-
+import { changeBalance, walletRef } from "@/lib/wallet";
 
 export async function POST(req: Request) {
   const uid = await uidFromRequest(req);
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
 
   try {
     const out = await db.runTransaction(async (tx) => {
-      const [user, daily] = await Promise.all([tx.get(userRef), tx.get(dailyRef)]);
+      const [user, daily, wallet] = await Promise.all([tx.get(userRef), tx.get(dailyRef), tx.get(walletRef(userRef))]);
       if (!user.exists) return { error: "no-user" as const };
       if (daily.get("day") !== day) return { error: "not-done" as const };
 
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       if (progress < mission.target) return { error: "not-done" as const };
 
       tx.update(dailyRef, { [`claimed.${mission.id}`]: true });
-      tx.update(userRef, { coins: FieldValue.increment(mission.reward) });
+      changeBalance(tx, userRef, user, wallet, mission.reward);
       tx.set(userRef.collection("ledger").doc(), {
         type: "mission",
         amount: mission.reward,

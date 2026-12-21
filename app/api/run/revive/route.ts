@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, uidFromRequest } from "@/lib/firebaseAdmin";
 import { REVIVE_COSTS } from "@/lib/revive";
-
+import { balanceOf, changeBalance, walletRef } from "@/lib/wallet";
 
 export async function POST(req: Request) {
   const uid = await uidFromRequest(req);
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
 
   try {
     const out = await db.runTransaction(async (tx) => {
-      const [run, user] = await Promise.all([tx.get(runRef), tx.get(userRef)]);
+      const [run, user, wallet] = await Promise.all([tx.get(runRef), tx.get(userRef), tx.get(walletRef(userRef))]);
       if (!run.exists || run.get("status") !== "open" || !user.exists) {
         return { error: "invalid-run" as const };
       }
@@ -32,11 +32,10 @@ export async function POST(req: Request) {
       const used = (run.get("revives") as number | undefined) ?? 0;
       const cost = REVIVE_COSTS[used];
       if (cost === undefined) return { error: "limit" as const };
-      const coins = (user.get("coins") as number) ?? 0;
-      if (coins < cost) return { error: "insufficient" as const };
+      if (balanceOf(user, wallet) < cost) return { error: "insufficient" as const };
 
       tx.update(runRef, { revives: used + 1 });
-      tx.update(userRef, { coins: FieldValue.increment(-cost) });
+      changeBalance(tx, userRef, user, wallet, -cost);
       tx.set(userRef.collection("ledger").doc(), {
         type: "revive",
         amount: cost,

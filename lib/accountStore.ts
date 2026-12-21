@@ -18,7 +18,7 @@ export interface Profile {
   bestDistance: number;
   owned: string[];
   selectedVehicle: string;
-    streak: number;
+  streak: number;
   lastClaimDay: string | null;
 }
 export type AccountStatus = "loading" | "signedOut" | "needsUsername" | "ready";
@@ -60,6 +60,10 @@ function authMessage(err: unknown): string {
 
 let started = false;
 let unsubProfile: (() => void) | null = null;
+let unsubWallet: (() => void) | null = null;
+// The balance comes from the private wallet; accounts made before wallets existed still have it on the profile
+let walletCoins: number | null = null;
+let legacyCoins = 0;
 
 export const useAccount = create<AccountState>((set) => ({
   status: "loading",
@@ -72,33 +76,47 @@ export const useAccount = create<AccountState>((set) => ({
     started = true;
     onAuthStateChanged(auth, (user) => {
       unsubProfile?.();
+      unsubWallet?.();
       unsubProfile = null;
+      unsubWallet = null;
+      walletCoins = null;
+      legacyCoins = 0;
       if (!user) {
         set({ status: "signedOut", user: null, profile: null });
         return;
       }
       set({ user, status: "loading" });
+
+      unsubWallet = onSnapshot(
+        doc(db, "users", user.uid, "private", "wallet"),
+        (snap) => {
+          walletCoins = snap.exists() ? ((snap.get("coins") as number) ?? 0) : null;
+          set((s) => (s.profile ? { profile: { ...s.profile, coins: walletCoins ?? legacyCoins } } : {}));
+        },
+        () => {}
+      );
+
       unsubProfile = onSnapshot(
         doc(db, "users", user.uid),
         (snap) => {
           if (snap.exists()) {
             const d = snap.data();
-                        const owned = Array.from(new Set([DEFAULT_VEHICLE, ...((d.owned as string[]) ?? [])]));
+            const owned = Array.from(new Set([DEFAULT_VEHICLE, ...((d.owned as string[]) ?? [])]));
             const sel =
               typeof d.selectedVehicle === "string" && owned.includes(d.selectedVehicle)
                 ? d.selectedVehicle
                 : DEFAULT_VEHICLE;
+            legacyCoins = (d.coins as number) ?? 0;
             set({
               status: "ready",
               profile: {
                 username: d.username,
-                coins: d.coins ?? 0,
+                coins: walletCoins ?? legacyCoins,
                 bestDistance: d.bestDistance ?? 0,
-                // Everyone owns the starter. The server adds purchases to `owned`.
-                streak: d.streak ?? 0,
-                lastClaimDay: d.lastClaimDay ?? null,
                 owned,
                 selectedVehicle: sel,
+                streak: d.streak ?? 0,
+                lastClaimDay: d.lastClaimDay ?? null,
               },
             });
           } else {

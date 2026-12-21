@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, uidFromRequest } from "@/lib/firebaseAdmin";
 import { VEHICLES } from "@/lib/vehicles";
-
+import { balanceOf, changeBalance, walletRef } from "@/lib/wallet";
 
 export async function POST(req: Request) {
   const uid = await uidFromRequest(req);
@@ -23,18 +23,17 @@ export async function POST(req: Request) {
 
   try {
     const out = await db.runTransaction(async (tx) => {
-      const user = await tx.get(userRef);
+      const [user, wallet] = await Promise.all([tx.get(userRef), tx.get(walletRef(userRef))]);
       if (!user.exists) return { error: "no-user" as const };
 
       // Already owned: just report success, so a double tap can never charge twice
       const owned = (user.get("owned") as string[] | undefined) ?? [];
       if (owned.includes(vehicle.id)) return { ok: true as const };
 
-      const coins = (user.get("coins") as number) ?? 0;
-      if (coins < vehicle.price) return { error: "insufficient" as const };
+      if (balanceOf(user, wallet) < vehicle.price) return { error: "insufficient" as const };
 
+      changeBalance(tx, userRef, user, wallet, -vehicle.price);
       tx.update(userRef, {
-        coins: FieldValue.increment(-vehicle.price),
         owned: FieldValue.arrayUnion(vehicle.id),
         selectedVehicle: vehicle.id,
       });

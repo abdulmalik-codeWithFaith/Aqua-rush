@@ -21,10 +21,11 @@ export async function settleRace(opts: {
 
   const db = adminDb();
   const userRef = db.doc(`users/${opts.uid}`);
+  const walletRef = db.doc(`users/${opts.uid}/private/wallet`);
   const markRef = db.doc(`raceResults/${opts.roomId}_${opts.uid}`);
 
   return db.runTransaction(async (tx) => {
-    const [mark, user] = await Promise.all([tx.get(markRef), tx.get(userRef)]);
+    const [mark, user, wallet] = await Promise.all([tx.get(markRef), tx.get(userRef), tx.get(walletRef)]);
     // Already settled: report the earlier result and pay nothing more
     if (mark.exists) return { paid: (mark.get("paid") as number) ?? 0, capped: false };
     if (!user.exists) return { paid: 0, capped: false };
@@ -39,8 +40,13 @@ export async function settleRace(opts: {
       else paid = RACE_REWARDS[opts.place - 1] ?? PARTICIPATION;
     }
 
+    if (paid > 0) {
+      // The balance lives in the private wallet (old accounts still have it on the profile)
+      const current = wallet.exists ? ((wallet.get("coins") as number) ?? 0) : ((user.get("coins") as number) ?? 0);
+      tx.set(walletRef, { coins: current + paid }, { merge: true });
+      if (!wallet.exists && user.get("coins") !== undefined) tx.update(userRef, { coins: FieldValue.delete() });
+    }
     tx.update(userRef, {
-      coins: FieldValue.increment(paid),
       races: FieldValue.increment(1),
       wins: FieldValue.increment(opts.finished && opts.place === 1 ? 1 : 0),
       raceDay: day,

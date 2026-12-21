@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, uidFromRequest } from "@/lib/firebaseAdmin";
 import { LIMITS } from "@/lib/transferLimits";
+import { balanceOf, changeBalance, walletRef } from "@/lib/wallet";
 
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const KEY_RE = /^[A-Za-z0-9]{16,64}$/;
@@ -52,14 +53,16 @@ export async function POST(req: Request) {
   try {
     const out = await db.runTransaction(async (tx) => {
       // All reads first
-      const [done, sender, receiver] = await Promise.all([
+      const [done, sender, receiver, sWallet, rWallet] = await Promise.all([
         tx.get(transferRef),
         tx.get(senderRef),
         tx.get(receiverRef),
+        tx.get(walletRef(senderRef)),
+        tx.get(walletRef(receiverRef)),
       ]);
 
       // Same key again: report the earlier result, move nothing
-      if (done.exists) return { ok: true as const, balance: (sender.get("coins") as number) ?? 0 };
+      if (done.exists) return { ok: true as const, balance: balanceOf(sender, sWallet) };
       if (!sender.exists || !receiver.exists) return { error: "no-user" as const };
 
       const now = Date.now();
@@ -77,20 +80,16 @@ export async function POST(req: Request) {
         return { error: "daily-limit" as const, remaining: Math.max(0, LIMITS.maxPerDay - sentToday) };
       }
 
-      const balance = (sender.get("coins") as number) ?? 0;
+      const balance = balanceOf(sender, sWallet);
       if (balance < coins) return { error: "insufficient" as const, balance };
 
       const senderName = sender.get("username") as string;
       const receiverName = receiver.get("username") as string;
       const stamp = FieldValue.serverTimestamp();
 
-      tx.update(senderRef, {
-        coins: FieldValue.increment(-coins),
-        sentDay: day,
-        sentToday: sentToday + coins,
-        lastTransferAt: stamp,
-      });
-      tx.update(receiverRef, { coins: FieldValue.increment(coins) });
+      changeBalance(tx, senderRef, sender, sWallet, -coins);
+      changeBalance(tx, receiverRef, receiver, rWallet, coins);
+      tx.update(senderRef, { sentDay: day, sentToday: sentToday + coins, lastTransferAt: stamp });
       tx.set(transferRef, { from: uid, to: toUid, fromName: senderName, toName: receiverName, amount: coins, createdAt: stamp });
       tx.set(senderRef.collection("ledger").doc(), { type: "sent", amount: coins, other: receiverName, createdAt: stamp });
       tx.set(receiverRef.collection("ledger").doc(), { type: "received", amount: coins, other: senderName, createdAt: stamp });
@@ -98,10 +97,9 @@ export async function POST(req: Request) {
       return { ok: true as const, balance: balance - coins };
     });
 
-        if (out.error) {
+    if (out.error) {
       return NextResponse.json(out, { status: STATUS[out.error] ?? 400 });
     }
-    return NextResponse.json(out);
     return NextResponse.json(out);
   } catch (err) {
     console.error("coins/transfer failed", err);

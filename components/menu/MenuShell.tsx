@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Coins, X } from "lucide-react";
+import { Coins, Settings, X } from "lucide-react";
 import TabBar from "./TabBar";
 import { useAccount } from "@/lib/accountStore";
 import { startSocial, useSocial } from "@/lib/socialStore";
@@ -56,6 +56,9 @@ export default function MenuShell({ children }: { children: ReactNode }) {
               {profile.coins.toLocaleString("en-US")}
             </span>
             <span className="text-white/70">{profile.username}</span>
+                        <Link href="/settings" aria-label="Settings" className="p-1 text-white/70 transition active:scale-90">
+              <Settings size={18} />
+            </Link>
           </div>
         ) : status === "signedOut" ? (
           <Link href="/login" className="text-xs font-semibold tracking-[0.2em] underline-offset-4 hover:underline">

@@ -4,7 +4,7 @@ import { adminDb, uidFromRequest } from "@/lib/firebaseAdmin";
 import { maxCoins, maxDistance } from "@/lib/runLimits";
 import { DAILY_EARN_CAP, runReward } from "@/lib/rewards";
 import { applyRun, missionsForDay, utcDay } from "@/lib/missions";
-
+import { changeBalance, walletRef } from "@/lib/wallet";
 
 export async function POST(req: Request) {
   const uid = await uidFromRequest(req);
@@ -47,7 +47,12 @@ export async function POST(req: Request) {
 
   try {
     const out = await db.runTransaction(async (tx) => {
-      const [run, user, daily] = await Promise.all([tx.get(runRef), tx.get(userRef), tx.get(dailyRef)]);
+      const [run, user, daily, wallet] = await Promise.all([
+        tx.get(runRef),
+        tx.get(userRef),
+        tx.get(dailyRef),
+        tx.get(walletRef(userRef)),
+      ]);
       if (!run.exists || run.get("status") !== "open" || !user.exists) {
         return { error: "invalid-run" as const };
       }
@@ -97,13 +102,9 @@ export async function POST(req: Request) {
         paid,
         finishedAt: FieldValue.serverTimestamp(),
       });
-      tx.update(userRef, {
-        coins: FieldValue.increment(paid),
-        bestDistance: best,
-        earnedDay: day,
-        earnedToday: earnedToday + paid,
-      });
+      tx.update(userRef, { bestDistance: best, earnedDay: day, earnedToday: earnedToday + paid });
       if (paid > 0) {
+        changeBalance(tx, userRef, user, wallet, paid);
         tx.set(userRef.collection("ledger").doc(), {
           type: "run",
           amount: paid,
