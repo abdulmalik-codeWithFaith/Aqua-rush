@@ -153,6 +153,15 @@ export default function SettingsPage() {
       ) : (
         <p className="mt-3 text-sm text-white/50">Loading</p>
       )}
+        <div className="mt-12 flex gap-6 text-[11px] tracking-[0.2em] text-white/50">
+        <Link href="/terms" className="underline-offset-4 hover:underline">
+          TERMS
+        </Link>
+        <Link href="/privacy" className="underline-offset-4 hover:underline">
+          PRIVACY
+        </Link>
+      </div>
     </section>
+    
   );
 }

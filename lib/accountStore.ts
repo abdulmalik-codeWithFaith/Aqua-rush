@@ -5,6 +5,7 @@ import {
   onAuthStateChanged,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut as fbSignOut,
   type User,
 } from "firebase/auth";
@@ -32,6 +33,7 @@ interface AccountState {
   signIn: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   claimUsername: (name: string) => Promise<string | null>;
+  resetPassword: (email: string) => Promise<string | null>;
 }
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -148,6 +150,18 @@ export const useAccount = create<AccountState>((set) => ({
 
   signOut: async () => {
     await fbSignOut(auth);
+  },
+
+    resetPassword: async (email) => {
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      return null;
+    } catch (e) {
+      const code = (e as { code?: string })?.code ?? "";
+      // Never reveal whether an account exists for that address
+      if (code === "auth/user-not-found") return null;
+      return authMessage(e);
+    }
   },
 
   // Claims the name and creates the profile in one atomic batch. If the name is

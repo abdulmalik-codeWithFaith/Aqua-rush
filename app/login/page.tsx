@@ -12,13 +12,14 @@ const primary =
 
 export default function LoginPage() {
   const router = useRouter();
-  const { status, init, signIn, signUp, signOut, claimUsername } = useAccount();
+  const { status, init, signIn, signUp, signOut, claimUsername, resetPassword } = useAccount();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
 
   useEffect(() => {
     init();
@@ -36,7 +37,16 @@ export default function LoginPage() {
     if (err) setError(err);
     setBusy(false);
   };
-
+    const forgot = async () => {
+    setError(null);
+    setInfo(null);
+    if (!email.trim()) return setError("Type your email above first, then tap Forgot password.");
+    setBusy(true);
+    const err = await resetPassword(email);
+    setBusy(false);
+    if (err) setError(err);
+    else setInfo("If an account exists for that email, a reset link is on its way. Check your spam folder too.");
+  };
   const submitName = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -81,6 +91,29 @@ export default function LoginPage() {
               minLength={6}
             />
             {error && <p className="text-xs text-[#ff9a8d]">{error}</p>}
+            {info && <p className="text-xs text-[#9ee6b0]">{info}</p>}
+            {mode === "signin" && (
+              <button
+                type="button"
+                onClick={() => void forgot()}
+                className="self-start text-xs text-white/70 underline-offset-4 hover:underline"
+              >
+                Forgot password?
+              </button>
+            )}
+            {mode === "signup" && (
+              <p className="text-[11px] leading-relaxed text-white/50">
+                By creating an account you agree to the{" "}
+                <Link href="/terms" className="underline underline-offset-4">
+                  Terms
+                </Link>{" "}
+                and the{" "}
+                <Link href="/privacy" className="underline underline-offset-4">
+                  Privacy Policy
+                </Link>
+                .
+              </p>
+            )}
             <button className={`${primary} mt-2`} disabled={busy}>
               {busy ? "PLEASE WAIT" : mode === "signin" ? "SIGN IN" : "CREATE ACCOUNT"}
             </button>
